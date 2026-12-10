@@ -4,6 +4,7 @@ export interface Exercise {
   note?: string;
 }
 
+
 export interface WorkoutSession {
   id: string;
   day: string;
