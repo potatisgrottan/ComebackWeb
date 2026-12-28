@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { ArcadeView } from './components/ArcadeView';
+import { CelebrationOverlay, type CelebrationItem } from './components/CelebrationOverlay';
+import { CharacterCreator } from './components/CharacterCreator';
 import { FoodView } from './components/FoodView';
 import { NavIcon } from './components/Icons';
 import { MoreView } from './components/MoreView';
@@ -6,8 +9,10 @@ import { ProgressView } from './components/ProgressView';
 import { QuickAddSheet } from './components/QuickAddSheet';
 import { TodayView } from './components/TodayView';
 import { TrainingView } from './components/TrainingView';
+import type { RewardRates } from './config/gameConfig';
 import { getDict } from './i18n';
 import { today } from './lib/date';
+import { computeGameSummary } from './lib/gameEngine';
 import { hapticTick, prefersReducedMotion } from './lib/motion';
 import { readPrefs, writePrefs, type AppPrefs } from './lib/prefs';
 import {
@@ -28,6 +33,7 @@ import { fetchCloudState, pushCloudState } from './lib/sync';
 import { canonicalJson, hasMeaningfulData, validateBackup } from './lib/validation';
 import type {
   AppState,
+  CharacterProfile,
   CloudRow,
   DayRecord,
   ExerciseRecord,
@@ -44,6 +50,7 @@ const SWEEP_COLORS: Record<TabId, string> = {
   training: '#094a32',
   food: '#c24c14',
   progress: '#0a281d',
+  arcade: '#23113e',
   more: '#2d3531',
 };
 
@@ -76,6 +83,8 @@ export function App() {
   const [selected, setSelected] = useState(today());
   const [tab, setTab] = useState<TabId>('today');
   const [quickOpen, setQuickOpen] = useState(false);
+  const [charOpen, setCharOpen] = useState(false);
+  const [celebration, setCelebration] = useState<CelebrationItem | null>(null);
   const [sweep, setSweep] = useState<SweepState | null>(null);
   const sweepIdRef = useRef(0);
 
@@ -157,7 +166,7 @@ export function App() {
         setSweep({ id, color: SWEEP_COLORS[nextTab], x, y });
         window.setTimeout(() => {
           setSweep((cur) => (cur?.id === id ? null : cur));
-        }, 360);
+        }, 640);
       }
 
       setTab(nextTab);
@@ -551,6 +560,188 @@ export function App() {
     [applyLocalState],
   );
 
+  // Stage 4: Big-moment celebrations (Level-up, Rank-up, Boss Beaten) — fires once per milestone
+  useEffect(() => {
+    const summary = computeGameSummary(state);
+    const celebrated = state.game?.celebrated;
+
+    // Seed baseline silently on first run so existing history doesn't spam celebrations
+    if (!celebrated) {
+      applyLocalState(
+        (prev) => ({
+          ...prev,
+          game: {
+            ...(prev.game ?? {}),
+            celebrated: {
+              level: summary.level,
+              divisionIndex: summary.divisionIndex,
+              bossesBeaten: summary.bosses.filter((b) => b.beaten).map((b) => b.def.block),
+            },
+          },
+        }),
+        true,
+      );
+      return;
+    }
+
+    const newBoss = summary.bosses.find(
+      (b) => b.beaten && !celebrated.bossesBeaten.includes(b.def.block),
+    );
+    if (newBoss) {
+      hapticTick([30, 40, 30, 40, 60]);
+      setCelebration({
+        eyebrow: 'BOSS DEFEATED',
+        title: dict.game.celebrateBoss(
+          prefs.lang === 'en' ? newBoss.def.nameEn : newBoss.def.nameSv,
+        ),
+        subtitle: dict.game.celebrateBossSub,
+      });
+      applyLocalState(
+        (prev) => ({
+          ...prev,
+          game: {
+            ...(prev.game ?? {}),
+            celebrated: {
+              ...celebrated,
+              bossesBeaten: [...celebrated.bossesBeaten, newBoss.def.block],
+            },
+          },
+        }),
+        false,
+      );
+      return;
+    }
+
+    if (summary.divisionIndex > celebrated.divisionIndex) {
+      hapticTick([25, 35, 50]);
+      setCelebration({
+        eyebrow: 'RANK UP',
+        title: dict.game.celebrateRank(summary.division.label),
+        subtitle: dict.game.celebrateRankSub,
+      });
+      applyLocalState(
+        (prev) => ({
+          ...prev,
+          game: {
+            ...(prev.game ?? {}),
+            celebrated: { ...celebrated, divisionIndex: summary.divisionIndex },
+          },
+        }),
+        false,
+      );
+      return;
+    }
+
+    if (summary.level > celebrated.level) {
+      hapticTick([25, 35, 45]);
+      setCelebration({
+        eyebrow: 'LEVEL UP',
+        title: dict.game.celebrateLevel(summary.level),
+        subtitle: dict.game.celebrateLevelSub,
+      });
+      applyLocalState(
+        (prev) => ({
+          ...prev,
+          game: {
+            ...(prev.game ?? {}),
+            celebrated: { ...celebrated, level: summary.level },
+          },
+        }),
+        false,
+      );
+    }
+  }, [state, applyLocalState, dict.game, prefs.lang]);
+
+  // Stage 4: Character & Reward Bank handlers
+  const handleSaveCharacter = useCallback(
+    (profile: CharacterProfile) => {
+      applyLocalState((prev) => ({
+        ...prev,
+        game: { ...(prev.game ?? {}), character: profile },
+      }));
+    },
+    [applyLocalState],
+  );
+
+  const handleUpdateRewardRates = useCallback(
+    (rates: Partial<RewardRates> | null) => {
+      applyLocalState((prev) => ({
+        ...prev,
+        game: {
+          ...(prev.game ?? {}),
+          reward: {
+            activeTimerStart: prev.game?.reward?.activeTimerStart ?? null,
+            spendLog: prev.game?.reward?.spendLog ?? [],
+            rates: rates ? { ...(prev.game?.reward?.rates ?? {}), ...rates } : {},
+          },
+        },
+      }));
+    },
+    [applyLocalState],
+  );
+
+  const handleStartGamingTimer = useCallback(() => {
+    applyLocalState((prev) => ({
+      ...prev,
+      game: {
+        ...(prev.game ?? {}),
+        reward: {
+          ...(prev.game?.reward ?? { spendLog: [] }),
+          activeTimerStart: new Date().toISOString(),
+        },
+      },
+    }));
+  }, [applyLocalState]);
+
+  const handleLogGamingMinutes = useCallback(
+    (minutes: number, source: 'quick' | 'timer', note?: string) => {
+      const entry = {
+        id: `gm-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        date: today(),
+        minutes: Math.max(1, Math.round(minutes)),
+        note,
+        loggedAt: new Date().toISOString(),
+        source,
+      };
+      applyLocalState((prev) => ({
+        ...prev,
+        game: {
+          ...(prev.game ?? {}),
+          reward: {
+            ...(prev.game?.reward ?? {}),
+            activeTimerStart: source === 'timer' ? null : (prev.game?.reward?.activeTimerStart ?? null),
+            spendLog: [entry, ...(prev.game?.reward?.spendLog ?? [])],
+          },
+        },
+      }));
+    },
+    [applyLocalState],
+  );
+
+  const handleStopAndLogTimer = useCallback(() => {
+    const startIso = stateRef.current.game?.reward?.activeTimerStart;
+    if (!startIso) return;
+    const elapsedMin = Math.max(1, Math.round((Date.now() - Date.parse(startIso)) / 60000));
+    handleLogGamingMinutes(elapsedMin, 'timer');
+  }, [handleLogGamingMinutes]);
+
+  const handleDeleteSpendEntry = useCallback(
+    (id: string) => {
+      applyLocalState((prev) => ({
+        ...prev,
+        game: {
+          ...(prev.game ?? {}),
+          reward: {
+            activeTimerStart: prev.game?.reward?.activeTimerStart ?? null,
+            rates: prev.game?.reward?.rates,
+            spendLog: (prev.game?.reward?.spendLog ?? []).filter((x) => x.id !== id),
+          },
+        },
+      }));
+    },
+    [applyLocalState],
+  );
+
   const handleApplyImport = useCallback(
     (data: AppState): boolean => {
       const prevRaw = loadBlocked ? rawUnreadable : readRawState();
@@ -871,12 +1062,26 @@ export function App() {
             <ProgressView
               state={state}
               dict={dict}
+              lang={prefs.lang}
               onUpdateTest={handleUpdateTest}
               onUpdateWeek={handleUpdateWeek}
               onOpenDate={(d) => {
                 setSelected(d);
                 switchTab('training');
               }}
+              onOpenCharacterCreator={() => setCharOpen(true)}
+              onNavigate={(t) => switchTab(t)}
+            />
+          )}
+
+          {tab === 'arcade' && (
+            <ArcadeView
+              state={state}
+              dict={dict}
+              onStartTimer={handleStartGamingTimer}
+              onStopAndLogTimer={handleStopAndLogTimer}
+              onLogGamingMinutes={handleLogGamingMinutes}
+              onDeleteSpendEntry={handleDeleteSpendEntry}
             />
           )}
 
@@ -909,6 +1114,8 @@ export function App() {
                     : prev.workWeeks.filter((d) => d !== date),
                 }))
               }
+              onUpdateRewardRates={handleUpdateRewardRates}
+              onOpenCharacterCreator={() => setCharOpen(true)}
               onApplyImport={handleApplyImport}
               onRestoreSafety={handleRestoreSafety}
               onResetAll={handleResetAll}
@@ -999,6 +1206,21 @@ export function App() {
         }}
         onNavigate={(t) => switchTab(t)}
         onToggleLang={() => updatePrefs({ lang: prefs.lang === 'sv' ? 'en' : 'sv' })}
+      />
+
+      <CharacterCreator
+        open={charOpen}
+        state={state}
+        dict={dict}
+        onClose={() => setCharOpen(false)}
+        onSaveProfile={handleSaveCharacter}
+        onUpdateBaselineTest={(field, value) => handleUpdateTest('0', field, value)}
+      />
+
+      <CelebrationOverlay
+        item={celebration}
+        dict={dict}
+        onDismiss={() => setCelebration(null)}
       />
     </div>
   );

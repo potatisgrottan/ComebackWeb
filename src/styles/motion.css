@@ -2,25 +2,25 @@
    COMEBACK — Shared Motion System (GPU-composited, input-non-blocking)
    ========================================================================== */
 
-/* Radial section color sweep originating from the tapped tab */
+/* Radial section color sweep originating from the tapped tab (~0.6s smooth wave) */
 .theme-sweep-overlay {
   position: fixed;
   inset: 0;
   z-index: 60;
   pointer-events: none;
   background: var(--sweep-color, #063b28);
-  animation: tabSweep 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: tabSweep 600ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
   will-change: clip-path, opacity;
 }
 
 @keyframes tabSweep {
   0% {
     clip-path: circle(0px at var(--sweep-x, 50vw) var(--sweep-y, 92vh));
-    opacity: 0.42;
+    opacity: 0.72;
   }
-  65% {
-    clip-path: circle(135vmax at var(--sweep-x, 50vw) var(--sweep-y, 92vh));
-    opacity: 0.22;
+  55% {
+    clip-path: circle(130vmax at var(--sweep-x, 50vw) var(--sweep-y, 92vh));
+    opacity: 0.42;
   }
   100% {
     clip-path: circle(145vmax at var(--sweep-x, 50vw) var(--sweep-y, 92vh));
@@ -28,15 +28,15 @@
   }
 }
 
-/* Section headline slide-in (~300ms) */
+/* Section & headline slide-in (~0.6s fluid entrance) */
 .section-enter {
-  animation: sectionSlideIn 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: sectionSlideIn 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes sectionSlideIn {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(16px);
   }
   to {
     opacity: 1;
@@ -45,13 +45,13 @@
 }
 
 .headline-enter {
-  animation: headlineSlide 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: headlineSlide 600ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 @keyframes headlineSlide {
   from {
     opacity: 0;
-    transform: translateX(-14px);
+    transform: translateX(-22px);
   }
   to {
     opacity: 1;

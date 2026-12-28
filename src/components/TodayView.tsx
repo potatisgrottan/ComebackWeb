@@ -1,7 +1,8 @@
 import { blocks, getDayInfo, getPlan, mealNames, times } from '../data/program';
 import type { Dict } from '../i18n';
 import { add, fmt, today } from '../lib/date';
-import { hapticTick, useCountUp } from '../lib/motion';
+import { computeGameSummary, computeRewardBank, formatMinutes } from '../lib/gameEngine';
+import { hapticTick, spawnFlyParticle, useCountUp } from '../lib/motion';
 import { getLastCheckin } from '../lib/prefill';
 import type { Lang } from '../lib/prefs';
 import type { AppState, DayRecord, TabId } from '../types/state';
@@ -61,6 +62,10 @@ export function TodayView({
   const isSessionSkipped = r.status === 'skipped';
   const nextMealIdx = mealNames.findIndex((_, k) => !r.meals?.[String(k)]?.done);
   const hasAnyPain = (r.ankle !== undefined && r.ankle !== '') || (r.knee !== undefined && r.knee !== '');
+  const summary = computeGameSummary(state);
+  const bank = computeRewardBank(state);
+  const char = state.game?.character;
+  const rpPct = summary.nextDivision ? Math.min(100, summary.rpIntoDivision) : 100;
 
   return (
     <div className="section-enter">
@@ -77,7 +82,7 @@ export function TodayView({
         >
           <img
             src="/assets/olheim-50.webp"
-            alt="Olheim #50"
+            alt={`${char?.name || 'Olheim'} #${char?.number || '50'}`}
             width={152}
             height={152}
             fetchPriority="high"
@@ -86,7 +91,9 @@ export function TodayView({
         </button>
 
         <div className="gameday-copy">
-          <div className="eyebrow">OLHEIM · 50 / {phaseLabel}</div>
+          <div className="eyebrow">
+            {(char?.name || 'OLHEIM').toUpperCase()} · #{char?.number || '50'} / {phaseLabel}
+          </div>
           <h1 className="headline-enter">
             THE <span>COMEBACK.</span>
           </h1>
@@ -107,6 +114,43 @@ export function TodayView({
           )}
         </div>
       </section>
+
+      {/* Compact Season Strip (Rank Points, Level/XP, Streak) */}
+      <section className="season-strip" aria-label="Season progress">
+        <div className="season-mini" onClick={() => onTab('progress')} style={{ cursor: 'pointer' }}>
+          <div className="season-mini-label">
+            <span>{summary.division.label}</span>
+            <span>{dict.game.rpLabel(summary.rp)}</span>
+          </div>
+          <ProgressBar a={rpPct} b={100} label={summary.division.label} />
+        </div>
+        <div
+          id="xp-bar"
+          className="season-mini"
+          onClick={() => onTab('progress')}
+          style={{ cursor: 'pointer' }}
+        >
+          <div className="season-mini-label">
+            <span>{dict.game.level(summary.level)}</span>
+            <span>{summary.xpIntoLevel}/500</span>
+          </div>
+          <ProgressBar a={summary.xpIntoLevel} b={500} label={dict.game.level(summary.level)} />
+        </div>
+        <button
+          type="button"
+          className="streak-chip"
+          onClick={() => onTab('arcade')}
+        >
+          {dict.game.streakDays(summary.streak)} · 🎮 {formatMinutes(bank.freeTodayRemaining + bank.earnedRemaining)}
+        </button>
+      </section>
+
+      {summary.hasComebackBonusToday && (
+        <div className="sync-banner" style={{ marginTop: 10 }}>
+          <strong>{dict.game.comebackBonusBadge(50)}</strong>
+          <small>{dict.game.noDebtNote}</small>
+        </div>
+      )}
 
       {/* Primary Next Action — visible WITHOUT scrolling on a narrow Android screen */}
       <section className={`next-action-card ${isSessionDone ? 'done' : ''}`}>
@@ -145,8 +189,9 @@ export function TodayView({
               <button
                 type="button"
                 className="primary one-tap-btn"
-                onClick={() => {
+                onClick={(e) => {
                   hapticTick([18, 24, 14]);
+                  spawnFlyParticle(e.currentTarget, '#xp-bar', '+100 XP', reduceMotion);
                   onUpdateDay(selected, { status: 'done' });
                 }}
               >

@@ -2,15 +2,20 @@ import { useState } from 'react';
 import { getPlan, tests } from '../data/program';
 import type { Dict } from '../i18n';
 import { add, fmt } from '../lib/date';
-import type { AppState, WeekRecord } from '../types/state';
-import { RatingSelect } from './Shared';
+import { computeGameSummary } from '../lib/gameEngine';
+import type { Lang } from '../lib/prefs';
+import type { AppState, TabId, WeekRecord } from '../types/state';
+import { ProgressBar, RatingSelect } from './Shared';
 
 interface ProgressViewProps {
   state: AppState;
   dict: Dict;
+  lang: Lang;
   onUpdateTest: (stage: string, field: string, value: string) => void;
   onUpdateWeek: (week: number, patch: Partial<WeekRecord>) => void;
   onOpenDate: (date: string) => void;
+  onOpenCharacterCreator: () => void;
+  onNavigate: (tab: TabId) => void;
 }
 
 function TrendChart({
@@ -79,12 +84,18 @@ function TrendChart({
 export function ProgressView({
   state,
   dict,
+  lang,
   onUpdateTest,
   onUpdateWeek,
   onOpenDate,
+  onOpenCharacterCreator,
+  onNavigate,
 }: ProgressViewProps) {
   const [testStage, setTestStage] = useState('0');
   const [weekEdit, setWeekEdit] = useState(1);
+
+  const summary = computeGameSummary(state);
+  const char = state.game?.character;
 
   const entries = Object.entries(state.days).sort(([a], [b]) => b.localeCompare(a));
   const weights = entries
@@ -117,6 +128,116 @@ export function ProgressView({
       </div>
       <h1 className="headline-enter">{dict.progress.title}</h1>
       <p style={{ marginTop: 4 }}>{dict.progress.subtitle}</p>
+
+      {/* RPG Character Sheet */}
+      <section className="section rpg-sheet-card">
+        <div className="rpg-header">
+          <img
+            className="rpg-avatar"
+            src="/assets/olheim-50.webp"
+            alt={`${char?.name || 'Olheim'} #${char?.number || '50'}`}
+          />
+          <div>
+            <div className="eyebrow" style={{ color: '#e5bd5e' }}>
+              {summary.division.label} · {dict.game.rpLabel(summary.rp)}
+            </div>
+            <h2 style={{ fontFamily: 'Cinzel, Georgia, serif', fontSize: 22, color: '#f7f1dd' }}>
+              {char?.name || 'Olle'} · {char?.characterClass || 'Slasher'}
+            </h2>
+            <small style={{ color: '#c7d5c9' }}>
+              {dict.game.level(summary.level)} · {dict.game.xpProgress(summary.xpIntoLevel, 500)}
+            </small>
+            <ProgressBar a={summary.xpIntoLevel} b={500} label={dict.game.level(summary.level)} />
+          </div>
+          <div className="rpg-jersey">#{char?.number || '50'}</div>
+        </div>
+
+        {(char?.goalTraining || char?.goalCareer || char?.goalRecovery) && (
+          <div style={{ display: 'grid', gap: 4, fontSize: 13, color: '#d8e3da' }}>
+            {char.goalTraining && <div>• {char.goalTraining}</div>}
+            {char.goalCareer && <div>• {char.goalCareer}</div>}
+            {char.goalRecovery && <div>• {char.goalRecovery}</div>}
+          </div>
+        )}
+
+        <div className="row">
+          <button
+            type="button"
+            className="primary"
+            onClick={onOpenCharacterCreator}
+          >
+            {char && !char.skipped ? dict.game.editCharBtn : dict.game.createCharBtn}
+          </button>
+          <button
+            type="button"
+            className="ghost"
+            style={{ color: '#f5f0de', borderColor: '#2a5342' }}
+            onClick={() => onNavigate('arcade')}
+          >
+            🎮 {dict.game.openArcade}
+          </button>
+        </div>
+
+        <div>
+          <h3 style={{ fontFamily: 'Cinzel, Georgia, serif', color: '#e5bd5e', marginBottom: 8 }}>
+            {dict.game.statsTitle}
+          </h3>
+          <div className="stat-grid">
+            {summary.stats.map((st) => (
+              <div key={st.id} className="stat-tile">
+                <div className="stat-tile-top">
+                  <span className="stat-name">{lang === 'en' ? st.labelEn : st.labelSv}</span>
+                  <span className="stat-val">{st.value}</span>
+                </div>
+                <small style={{ fontSize: 11, color: '#b7c6b9' }}>
+                  {lang === 'en' ? st.detailEn : st.detailSv}
+                </small>
+                {st.bonus > 0 && <span className="stat-bonus">+{st.bonus}</span>}
+              </div>
+            ))}
+          </div>
+          <small style={{ display: 'block', marginTop: 8, color: '#b7c6b9' }}>
+            {dict.game.statsNote} {dict.game.weightNoPoints}
+          </small>
+        </div>
+
+        <div className="stack" style={{ gap: 8 }}>
+          <h3 style={{ fontFamily: 'Cinzel, Georgia, serif', color: '#e5bd5e' }}>
+            {dict.game.bossesTitle}
+          </h3>
+          {summary.bosses.map((b) => (
+            <div key={b.def.block} className={`boss-card ${b.beaten ? 'beaten' : ''}`}>
+              <div className="row">
+                <strong>
+                  {b.def.weeksLabel} · {lang === 'en' ? b.def.nameEn : b.def.nameSv}
+                </strong>
+                <small style={{ color: b.beaten ? '#8ee5a4' : '#e5bd5e', fontWeight: 800 }}>
+                  {b.beaten ? dict.game.bossDefeated : dict.game.bossHp(b.hpRemaining, b.def.targetSessions)}
+                </small>
+              </div>
+              <div className="boss-hp-bar">
+                <span style={{ width: `${b.pct}%` }} />
+              </div>
+              <small style={{ color: '#b7c6b9' }}>
+                {lang === 'en' ? b.def.subtitleEn : b.def.subtitleSv}
+              </small>
+            </div>
+          ))}
+        </div>
+
+        <details style={{ borderTop: '1px solid #2a5342', paddingTop: 10 }}>
+          <summary style={{ cursor: 'pointer', fontSize: 13, color: '#e5bd5e', fontWeight: 700 }}>
+            {dict.game.xpBreakdownTitle} ({summary.xp} XP)
+          </summary>
+          <div style={{ display: 'grid', gap: 4, marginTop: 8, fontSize: 13, color: '#c7d5c9' }}>
+            <div>Sessions: {summary.xpBreakdown.sessions} XP</div>
+            <div>Meals (6/6): {summary.xpBreakdown.meals} XP</div>
+            <div>Check-ins: {summary.xpBreakdown.checkIns} XP</div>
+            <div>Comeback bonus: {summary.xpBreakdown.comeback} XP</div>
+            <small>{dict.game.noDebtNote}</small>
+          </div>
+        </details>
+      </section>
 
       <div className="grid section">
         <div className="card stack">

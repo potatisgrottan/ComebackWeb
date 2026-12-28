@@ -1,7 +1,9 @@
 import { useRef, useState } from 'react';
+import { GAME_CONFIG, type RewardRates } from '../config/gameConfig';
 import { aims, blocks, days, schedule, workouts } from '../data/program';
 import type { Dict } from '../i18n';
 import { add, dow, fmtDateTime, today, validDate } from '../lib/date';
+import { getEffectiveRewardRates } from '../lib/gameEngine';
 import type { AppPrefs } from '../lib/prefs';
 import {
   clearSafety,
@@ -46,6 +48,8 @@ interface MoreViewProps {
   onChangeTryout: (date: string) => void;
   onChangeDiet: (diet: 0 | 1) => void;
   onToggleWorkWeek: (date: string, checked: boolean) => void;
+  onUpdateRewardRates: (rates: Partial<RewardRates> | null) => void;
+  onOpenCharacterCreator: () => void;
   onApplyImport: (data: AppState) => boolean;
   onRestoreSafety: (raw: string) => boolean;
   onResetAll: () => void;
@@ -75,6 +79,8 @@ export function MoreView({
   onChangeTryout,
   onChangeDiet,
   onToggleWorkWeek,
+  onUpdateRewardRates,
+  onOpenCharacterCreator,
   onApplyImport,
   onRestoreSafety,
   onResetAll,
@@ -100,6 +106,7 @@ export function MoreView({
 
   const meta = readMeta();
   const safety = readSafety();
+  const rewardRates = getEffectiveRewardRates(state);
   const currentJson = JSON.stringify(state, null, 2);
   const localSummary = summarizeBackup(state);
   const cloudSummary = pendingCloudRow ? summarizeBackup(pendingCloudRow.payload) : null;
@@ -209,8 +216,18 @@ export function MoreView({
           </div>
         </label>
 
-        <button type="button" onClick={() => onNavigate('progress')}>
-          {dict.more.openProgressBtn} →
+        <div className="row">
+          <button type="button" onClick={() => onNavigate('progress')} style={{ flex: 1 }}>
+            {dict.more.openProgressBtn} →
+          </button>
+          <button type="button" onClick={() => onNavigate('arcade')}>
+            🎮 {dict.game.openArcade}
+          </button>
+        </div>
+        <button type="button" className="ghost" onClick={onOpenCharacterCreator}>
+          {state.game?.character && !state.game.character.skipped
+            ? dict.game.editCharBtn
+            : dict.game.createCharBtn}
         </button>
 
         {isInstalled ? (
@@ -375,6 +392,107 @@ export function MoreView({
             <small>{dict.more.signOutHint}</small>
           </>
         )}
+      </section>
+
+      <section className="section card stack">
+        <h2>{dict.game.settingsTitle}</h2>
+        <p>{dict.game.settingsSub}</p>
+        <div className="grid">
+          <label>
+            {dict.game.dailyFreeLabel}
+            <input
+              type="number"
+              min="0"
+              value={rewardRates.dailyFreeMinutes}
+              onChange={(e) =>
+                onUpdateRewardRates({ dailyFreeMinutes: Math.max(0, Number(e.target.value) || 0) })
+              }
+            />
+          </label>
+          <label>
+            {dict.game.maxCapLabel}
+            <input
+              type="number"
+              min="0"
+              value={rewardRates.maxEarnedMinutes}
+              onChange={(e) =>
+                onUpdateRewardRates({ maxEarnedMinutes: Math.max(0, Number(e.target.value) || 0) })
+              }
+            />
+          </label>
+          <label>
+            {dict.game.sessionMinLabel}
+            <input
+              type="number"
+              min="0"
+              value={rewardRates.trainingSessionMinutes}
+              onChange={(e) =>
+                onUpdateRewardRates({
+                  trainingSessionMinutes: Math.max(0, Number(e.target.value) || 0),
+                })
+              }
+            />
+          </label>
+          <label>
+            {dict.game.mobilityMinLabel}
+            <input
+              type="number"
+              min="0"
+              value={rewardRates.mobilityRehabMinutes}
+              onChange={(e) =>
+                onUpdateRewardRates({
+                  mobilityRehabMinutes: Math.max(0, Number(e.target.value) || 0),
+                })
+              }
+            />
+          </label>
+          <label>
+            {dict.game.appMinLabel}
+            <input
+              type="number"
+              min="0"
+              value={rewardRates.tailoredApplicationMinutes}
+              onChange={(e) =>
+                onUpdateRewardRates({
+                  tailoredApplicationMinutes: Math.max(0, Number(e.target.value) || 0),
+                })
+              }
+            />
+          </label>
+          <label>
+            {dict.game.focusMinLabel}
+            <input
+              type="number"
+              min="0"
+              value={rewardRates.focusSessionMinutes}
+              onChange={(e) =>
+                onUpdateRewardRates({
+                  focusSessionMinutes: Math.max(0, Number(e.target.value) || 0),
+                })
+              }
+            />
+          </label>
+          <label>
+            {dict.game.choreMinLabel}
+            <input
+              type="number"
+              min="0"
+              value={rewardRates.choreMinutes}
+              onChange={(e) =>
+                onUpdateRewardRates({ choreMinutes: Math.max(0, Number(e.target.value) || 0) })
+              }
+            />
+          </label>
+        </div>
+        <div className="row">
+          <button
+            type="button"
+            className="ghost"
+            onClick={() => onUpdateRewardRates({ ...GAME_CONFIG.rewardDefaults })}
+          >
+            {dict.game.resetDefaults}
+          </button>
+        </div>
       </section>
 
       <section className="section card stack">

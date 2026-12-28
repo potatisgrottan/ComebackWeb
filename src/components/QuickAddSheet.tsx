@@ -109,6 +109,17 @@ export function QuickAddSheet({
         <button
           className="sheet-item"
           onClick={() => {
+            onNavigate('arcade');
+            onClose();
+          }}
+        >
+          <strong>{dict.game.openArcade}</strong>
+          <span>🎮</span>
+        </button>
+
+        <button
+          className="sheet-item"
+          onClick={() => {
             onToggleLang();
             onClose();
           }}

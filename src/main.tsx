@@ -4,6 +4,7 @@ import { App } from './App';
 import './styles/themes.css';
 import './styles/design-system.css';
 import './styles/motion.css';
+import './styles/game.css';
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {

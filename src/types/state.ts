@@ -1,3 +1,5 @@
+import type { CharacterClass, RewardRates } from '../config/gameConfig';
+
 export interface SetRecord {
   weight?: string;
   reps?: string;
@@ -56,6 +58,47 @@ export interface TestRecord {
   [key: string]: string | undefined;
 }
 
+export interface CharacterProfile {
+  name: string;
+  number: string;
+  characterClass: CharacterClass;
+  targetRole: string;
+  cvReady: boolean;
+  weeklyAppsGoal: number;
+  goalTraining: string;
+  goalCareer: string;
+  goalRecovery: string;
+  createdAt?: string;
+  skipped?: boolean;
+}
+
+export interface GamingLogEntry {
+  id: string;
+  date: string; // YYYY-MM-DD
+  minutes: number;
+  note?: string;
+  loggedAt: string; // ISO
+  source: 'timer' | 'quick';
+}
+
+export interface RewardState {
+  rates?: Partial<RewardRates>;
+  activeTimerStart: string | null; // ISO timestamp (survives app close)
+  spendLog: GamingLogEntry[];
+}
+
+export interface CelebratedState {
+  level: number;
+  divisionIndex: number;
+  bossesBeaten: number[];
+}
+
+export interface GameState {
+  character?: CharacterProfile;
+  reward?: RewardState;
+  celebrated?: CelebratedState;
+}
+
 export interface AppState {
   version: number;
   start: string;
@@ -65,6 +108,7 @@ export interface AppState {
   weeks: Record<string, WeekRecord>;
   tests: Record<string, TestRecord>;
   workWeeks: string[];
+  game?: GameState;
   [key: string]: unknown;
 }
 
@@ -128,4 +172,4 @@ export interface CloudRow {
   updated_at: string;
 }
 
-export type TabId = 'today' | 'training' | 'food' | 'progress' | 'more';
+export type TabId = 'today' | 'training' | 'food' | 'progress' | 'arcade' | 'more';
