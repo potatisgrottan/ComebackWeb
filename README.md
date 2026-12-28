@@ -1,29 +1,40 @@
-# OLHEIM 50 – visuell uppdatering
+# COMEBACK — personlig träningsportal (OLHEIM 50)
 
-Originalbilden finns i `assets/olheim-50.webp`. Publicera hela mappen inklusive assets. Samma localStorage-nyckel som tidigare.
-
-# COMEBACK — personlig träningsportal
-
-En fristående mobilanpassad webbplats i HTML, CSS och JavaScript. Inga externa paket, API-nycklar eller databaser krävs.
+En fristående mobilanpassad webbplats i HTML, CSS och JavaScript (`index.html` + `assets/olheim-50.webp`). Inga externa paket, API-nycklar eller databaser krävs ännu.
 
 ## Starta
-Öppna `index.html` i en vanlig webbläsare. För stabil lokal lagring rekommenderas en vanlig HTTPS-adress, exempelvis efter publicering på Vercel. Lokalt kan du också köra `python -m http.server 8000` i denna mapp och öppna `http://localhost:8000`.
+Öppna `index.html` i en vanlig webbläsare, eller kör `python -m http.server 8000` i denna mapp och öppna `http://localhost:8000`. För stabil lokal lagring rekommenderas HTTPS (t.ex. via Vercel).
 
 ## Publicera på Vercel via GitHub
-1. Skapa ett nytt GitHub-repository och lägg `index.html` och `README.md` i roten. Ett privat repository är lämpligt eftersom programmet är personligt.
-2. Importera repositoryt som ett nytt Vercel-projekt. Välj Framework Preset **Other**, ingen build command och använd projektroten som output directory (om inställningen krävs, ange `.`).
-3. Deploy. Öppna den tilldelade adressen i mobilen. Lägg gärna till sidan på hemskärmen via webbläsarens meny.
-4. Gå till Mer och välj en måndag som startdatum, standardkost och eventuellt provträningsdatum.
+1. Importera repositoryt som ett Vercel-projekt.
+2. Välj **Framework Preset: Other**, ingen build command och output directory `.`.
+3. Deploya och se till att hela mappen inklusive `assets/olheim-50.webp` följer med.
+4. Gå till **Mer** och välj en måndag som startdatum, standardkost och eventuellt provträningsdatum.
 
-Observera: ett privat GitHub-repository gör inte automatiskt själva Vercel-sidan privat. Koden innehåller ditt personliga träningsprogram men ingen träningshistorik. Om sidan ska vara privat behöver du skydda åtkomsten i hostingen eller använda den lokalt. Loggar ligger i webbläsarens localStorage, inte hos Vercel, och är inte automatiskt synkade mellan enheter/domäner. Exportera backup innan du byter enhet, domän, startdatum eller rensar webbläsardata. Import ersätter befintlig logg.
+Observera: ett privat GitHub-repository gör inte automatiskt själva Vercel-sidan privat. Träningsloggar ligger i webbläsarens `localStorage` under nyckeln `comeback-olle-v1` (inte hos Vercel) och synkas inte automatiskt mellan enheter eller domäner. Exportera backup innan du byter enhet, domän eller rensar webbläsardata.
 
 ## Programlogik
-- Utgår som standard från måndagen i innevarande vecka. Svensk tidszon styr dagens datum.
-- Veckorna 1–4, 5–8, 9–12 byter automatiskt träningsblock. Block 2-justeringar kvarstår i block 3 där inget annat anges. Fredag i block 3 visas som maxdunk, pogo och ospecificerad lätt gymkomplettering.
-- Vecka 12 visar instruktion om cirka 40 % mindre styrkevolym, inte automatiskt beräknade set. Helvila inför angiven provträning visas när vilodagarna ligger i vecka 12.
-- Måltider är planexempel från underlaget, inte beräknade kalorier. Separata portionsstorlekar för vilodagar saknas i underlaget, så de har inte hittats på.
-- Datumloggar sparas som datum; om startdatum ändras kan den visade träningsplanen för historiska datum ändras. Originalvärden ligger kvar i backupen.
-- Belastning ska anpassas efter tolerans, inte automatiskt höjas för att kalendern byter block.
+- Utgår som standard från måndagen i innevarande vecka. Svensk tidszon (`Europe/Stockholm`) styr dagens datum.
+- Veckoschema: Pass 1 (mån), Pass 2 (tis), Pass 3 (ons), Aktiv vila / rörlighet & rehab (tor), Pass 4 (fre), Pass 5 (lör) och Full vila (sön). Korpen 3x3 och eget pass kan väljas för valfritt datum under **Träning**.
+- Veckorna 1–4 (**Stabilitet & senor**), 5–8 (**Elastisk kraft**) och 9–12 (**Max spänst & matchflås**) byter automatiskt träningsblock:
+  - Block 2 lägger till *Depth Drops från 30 cm* i Pass 3 samt progressiv intensitetstext i Pass 3 och Pass 4.
+  - Block 3 justerar *Isometrisk Mid-Thigh Pull* (`4 × 3–5 sek`) och *Enbens ansatshopp* (`6–8 maxförsök · maxhöjd`) i Pass 4.
+- **Säkerhetsregel:** Vid fotleds- eller knäsmärta på minst 4/10 (dvs. över 3/10) visas en varning om att avstå från provocerande hopp och tung belastning.
+- Provträningsdatum sparas som referens under **Mer** men ändrar inte automatiskt träningsschemat.
+- Måltiderna är sex exempel per dag (två kostalternativ: A · Kött / fågel och B · Pescetariskt) med övergripande riktvärden (`3 100–3 300` kcal träningsdag, `2 700–2 900` kcal vilodag).
+- Tillskott (kreatin, kollagen / C-vitamin) och vätska är helt frivilliga loggfält utan automatisk koppling till specifika pass.
+- Smärtskalor i nuvarande version:
+  - Daglig check-in och efter passet: `0–10` (0 = ingen smärta, 10 = värsta smärta).
+  - Testlogg och veckologg: `1–10` (10 = smärtfri).
+- Datumloggar sparas per datum; om startdatum ändras flyttas planens veckor/block, men sparade dagposter behålls.
 
 ## Funktioner
-Idag, Träning, Mat, Utveckling och Mer. Daglig check-in, övnings- och setlogg, passstatus, matval per måltid, måltidslogg, veckologg, tester vid start/6/12, enkla trendgrafer, export/import av JSON, arbetsveckor och valfritt provträningsdatum.
+- **Idag:** spelarbild, vecka/block, dag x av 84, datumväljare, veckoremsa, dagens pass, måltidsöversikt och daglig check-in.
+- **Träning:** passval per datum, övningar med set/vikt/reps, faktisk tid, RPE, smärta, mentalt läge, kommentar, klart/avstått.
+- **Mat:** makromål, sex måltider med avbockning, kostval per dag/måltid, frivilliga tillskott och vätska.
+- **Utveckling:** trendgrafer (morgonvikt, stående vertikalhopp), testlogg (baslinje, vecka 6, vecka 12), veckologg (1–12) och historik.
+- **Mer:** programinställningar, arbetsveckor, veckostruktur, progression, coach-regler samt backup/återställning:
+  - Exportera JSON-fil, kopiera JSON till urklipp eller visa/markera rå JSON manuellt.
+  - Importera via fil **eller inklistrad JSON** med validering och förhandsgranskning före bekräftelse.
+  - Automatisk säkerhetskopia (`comeback-olle-v1-safety-backup`) före import eller rensning, med möjlighet att återställa, exportera eller ta bort den.
+  - Skrivskydd om befintlig `localStorage`-data inte kan läsas, så att originalet inte skrivs över automatiskt.
