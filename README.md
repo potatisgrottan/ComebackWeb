@@ -1,17 +1,29 @@
 # COMEBACK — personlig träningsportal (OLHEIM 50)
 
-En fristående mobilanpassad webbplats i HTML, CSS och JavaScript (`index.html` + `assets/olheim-50.webp`). Inga externa paket, API-nycklar eller databaser krävs ännu.
+Mobilanpassad träningslogg byggd med **Vite + React + TypeScript**, med lokal lagring i webbläsaren (`localStorage`) och valfri privat molnsynk via **Supabase** (magic link + Row-Level Security).
 
-## Starta
-Öppna `index.html` i en vanlig webbläsare, eller kör `python -m http.server 8000` i denna mapp och öppna `http://localhost:8000`. För stabil lokal lagring rekommenderas HTTPS (t.ex. via Vercel).
+## Lokal utveckling
+```bash
+npm install
+npm run dev
+```
+Öppna `http://localhost:5173`. Appen fungerar helt lokalt och offline även utan Supabase-konfiguration.
 
-## Publicera på Vercel via GitHub
-1. Importera repositoryt som ett Vercel-projekt.
-2. Välj **Framework Preset: Other**, ingen build command och output directory `.`.
-3. Deploya och se till att hela mappen inklusive `assets/olheim-50.webp` följer med.
-4. Gå till **Mer** och välj en måndag som startdatum, standardkost och eventuellt provträningsdatum.
+## Bygga & publicera på Vercel
+`vercel.json` är konfigurerat för **Vite**:
+- **Build Command:** `npm run build`
+- **Output Directory:** `dist`
+- **Framework Preset:** `Vite`
 
-Observera: ett privat GitHub-repository gör inte automatiskt själva Vercel-sidan privat. Träningsloggar ligger i webbläsarens `localStorage` under nyckeln `comeback-olle-v1` (inte hos Vercel) och synkas inte automatiskt mellan enheter eller domäner. Exportera backup innan du byter enhet, domän eller rensar webbläsardata.
+För att aktivera molnsynk i produktion: följ guiden i [supabase/README.md](supabase/README.md), kör SQL-filen [supabase/migrations/0001_init.sql](supabase/migrations/0001_init.sql) i Supabase och lägg till `VITE_SUPABASE_URL` och `VITE_SUPABASE_ANON_KEY` i Vercel → **Settings → Environment Variables**.
+
+## Lagring, migrering & integritet
+- Primär lokal nyckel: `comeback-olle-v1` (oförändrat `version: 1`-format — kompatibelt med tidigare versioner).
+- Säkerhetskopia före import, rensning, migrering eller konfliktval: `comeback-olle-v1-safety-backup`.
+- Synkmetadata (enhets-ID, väntande ändringar, senaste synktidpunkt): `comeback-olle-v1-sync`.
+- Inloggning sker via e-post (magic link). Lokal data laddas **inte** upp förrän du aktivt bekräftar migreringen under **Mer → Konto & molnsynk**, och den lokala kopian behålls.
+- Appen fungerar offline: ändringar sparas lokalt direkt och synkas när anslutningen kommer tillbaka. Vid ändringar från två enheter samtidigt visas en konfliktvy så att inget skrivs över tyst.
+- Skrivskydd om befintlig `localStorage`-data inte kan läsas, så att originalet inte skrivs över automatiskt.
 
 ## Programlogik
 - Utgår som standard från måndagen i innevarande vecka. Svensk tidszon (`Europe/Stockholm`) styr dagens datum.
