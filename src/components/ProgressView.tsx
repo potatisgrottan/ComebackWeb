@@ -1,18 +1,28 @@
 import { useState } from 'react';
 import { getPlan, tests } from '../data/program';
+import type { Dict } from '../i18n';
 import { add, fmt } from '../lib/date';
 import type { AppState, WeekRecord } from '../types/state';
 import { RatingSelect } from './Shared';
 
 interface ProgressViewProps {
   state: AppState;
+  dict: Dict;
   onUpdateTest: (stage: string, field: string, value: string) => void;
   onUpdateWeek: (week: number, patch: Partial<WeekRecord>) => void;
   onOpenDate: (date: string) => void;
 }
 
-function TrendChart({ values, unit }: { values: Array<{ d: string; v: number }>; unit: string }) {
-  if (!values.length) return <p>Inga mätvärden ännu.</p>;
+function TrendChart({
+  values,
+  unit,
+  dict,
+}: {
+  values: Array<{ d: string; v: number }>;
+  unit: string;
+  dict: Dict;
+}) {
+  if (!values.length) return <p>{dict.progress.noValues}</p>;
   let min = Math.min(...values.map((x) => x.v));
   let max = Math.max(...values.map((x) => x.v));
   const pad = Math.max((max - min) * 0.15, 0.5);
@@ -31,32 +41,36 @@ function TrendChart({ values, unit }: { values: Array<{ d: string; v: number }>;
         role="img"
         aria-label={`Trend: ${values.map((x) => `${x.v} ${unit}`).join(', ')}`}
       >
-        <path d="M35 105H335 M35 65H335 M35 25H335" stroke="#cbd5cb" strokeDasharray="3 4" fill="none" />
+        <path
+          d="M35 105H335 M35 65H335 M35 25H335"
+          stroke="var(--line)"
+          strokeDasharray="3 4"
+          fill="none"
+        />
         <polyline
           points={xs.map((x, j) => `${x},${ys[j]}`).join(' ')}
-          stroke="#075b38"
+          stroke="var(--accent)"
           strokeWidth={2.5}
           fill="none"
           strokeLinejoin="round"
         />
         {xs.map((x, j) => (
-          <circle key={j} cx={x} cy={ys[j]} r={3.5} fill="#075b38" />
+          <circle key={j} cx={x} cy={ys[j]} r={3.5} fill="var(--accent)" />
         ))}
-        <text x={35} y={125} fill="#52645a" fontSize={10}>
+        <text x={35} y={125} fill="var(--muted)" fontSize={10}>
           {values[0].d}
         </text>
-        <text x={335} y={125} textAnchor="end" fill="#52645a" fontSize={10}>
+        <text x={335} y={125} textAnchor="end" fill="var(--muted)" fontSize={10}>
           {values[values.length - 1].d}
         </text>
-        <text x={35} y={14} fill="#52645a" fontSize={10}>
+        <text x={35} y={14} fill="var(--muted)" fontSize={10}>
           {unit}
         </text>
       </svg>
       <p>
         <strong style={{ color: 'var(--ink)' }}>
-          {values[values.length - 1].v} {unit}
-        </strong>{' '}
-        senaste · {values.length} mätningar
+          {dict.progress.latest(values[values.length - 1].v, unit, values.length)}
+        </strong>
       </p>
     </>
   );
@@ -64,6 +78,7 @@ function TrendChart({ values, unit }: { values: Array<{ d: string; v: number }>;
 
 export function ProgressView({
   state,
+  dict,
   onUpdateTest,
   onUpdateWeek,
   onOpenDate,
@@ -96,24 +111,28 @@ export function ProgressView({
   );
 
   return (
-    <>
-      <div className="eyebrow">Utveckling över tid</div>
-      <h1>Din resa.</h1>
+    <div className="section-enter">
+      <div className="eyebrow" style={{ marginTop: 12 }}>
+        {dict.progress.eyebrow}
+      </div>
+      <h1 className="headline-enter">{dict.progress.title}</h1>
+      <p style={{ marginTop: 4 }}>{dict.progress.subtitle}</p>
 
       <div className="grid section">
         <div className="card stack">
-          <h3>Morgonvikt</h3>
-          <TrendChart values={weights} unit="kg" />
+          <h3>{dict.progress.morningWeight}</h3>
+          <TrendChart values={weights} unit="kg" dict={dict} />
         </div>
         <div className="card stack">
-          <h3>Stående vertikalhopp</h3>
-          <TrendChart values={jumpStats} unit="cm" />
+          <h3>{dict.progress.verticalJump}</h3>
+          <TrendChart values={jumpStats} unit="cm" dict={dict} />
         </div>
       </div>
 
       <section className="section card stack">
-        <h2>Testlogg</h2>
-        <p>Före start, efter vecka 6 och efter vecka 12.</p>
+        <h2>{dict.progress.testLog}</h2>
+        <p>{dict.progress.testSub}</p>
+        <small style={{ color: 'var(--accent)' }}>{dict.progress.testPainNote}</small>
         <div className="row">
           {['0', '6', '12'].map((k) => (
             <button
@@ -121,7 +140,7 @@ export function ProgressView({
               className={testStage === k ? 'primary' : 'ghost'}
               onClick={() => setTestStage(k)}
             >
-              {k === '0' ? 'Baslinje' : `Vecka ${k}`}
+              {k === '0' ? dict.progress.baseline : dict.progress.week(Number(k))}
             </button>
           ))}
         </div>
@@ -136,7 +155,7 @@ export function ProgressView({
           </label>
         ))}
         <label>
-          Anteckningar
+          {dict.progress.notes}
           <textarea
             value={t.note ?? ''}
             onChange={(e) => onUpdateTest(testStage, 'note', e.target.value)}
@@ -145,20 +164,20 @@ export function ProgressView({
       </section>
 
       <section className="section card stack">
-        <h2>Veckologg</h2>
+        <h2>{dict.progress.weeklyLog}</h2>
         <label>
-          Välj vecka
+          {dict.progress.chooseWeek}
           <select value={weekEdit} onChange={(e) => setWeekEdit(Number(e.target.value))}>
             {Array.from({ length: 12 }, (_, k) => (
               <option key={k + 1} value={k + 1}>
-                Vecka {k + 1} · {add(state.start, k * 7)}
+                {dict.progress.week(k + 1)} · {add(state.start, k * 7)}
               </option>
             ))}
           </select>
         </label>
         <div className="grid">
           <label>
-            Vikt (kg)
+            {dict.progress.weightKg}
             <input
               type="number"
               min="0"
@@ -168,7 +187,7 @@ export function ProgressView({
             />
           </label>
           <label>
-            Trap Bar / böj (kg × reps)
+            {dict.progress.trapBar}
             <input
               type="text"
               value={w.trap ?? ''}
@@ -176,7 +195,7 @@ export function ProgressView({
             />
           </label>
           <label>
-            Bänk / chins
+            {dict.progress.benchChins}
             <input
               type="text"
               value={w.bench ?? ''}
@@ -184,7 +203,7 @@ export function ProgressView({
             />
           </label>
           <label>
-            Hopp / dunkstatus
+            {dict.progress.jumpStatus}
             <input
               type="text"
               value={w.jump ?? ''}
@@ -192,20 +211,22 @@ export function ProgressView({
             />
           </label>
           <RatingSelect
-            label="Fotled & knä (1–10, 10 = smärtfri)"
+            label={dict.progress.jointPainFree}
             value={w.joint}
             min={1}
+            notSetLabel={dict.today.notSet}
             onChange={(v) => onUpdateWeek(weekEdit, { joint: v })}
           />
           <RatingSelect
-            label="Energi (1–10)"
+            label={dict.progress.energy}
             value={w.energy}
             min={1}
+            notSetLabel={dict.today.notSet}
             onChange={(v) => onUpdateWeek(weekEdit, { energy: v })}
           />
         </div>
         <label>
-          Mental kommentar (Machine / Kompass)
+          {dict.progress.mentalComment}
           <textarea
             value={w.note ?? ''}
             onChange={(e) => onUpdateWeek(weekEdit, { note: e.target.value })}
@@ -214,31 +235,33 @@ export function ProgressView({
       </section>
 
       <section className="section stack">
-        <h2>Historik</h2>
+        <h2>{dict.progress.history}</h2>
         {hist.length > 0 ? (
           hist.map(([d, r]) => (
             <button key={d} className="historyrow" onClick={() => onOpenDate(d)}>
               <div>
                 <strong>{fmt(d)}</strong>
                 <div className="muted">
-                  {getPlan(state, d)?.name ?? 'Utanför programmet'} ·{' '}
-                  {Object.values(r.meals ?? {}).filter((m) => m?.done).length}/6 måltider
+                  {getPlan(state, d)?.name ?? dict.progress.outsideProgram} ·{' '}
+                  {dict.progress.mealsShort(
+                    Object.values(r.meals ?? {}).filter((m) => m?.done).length,
+                  )}
                 </div>
               </div>
               <span className="status">
                 {r.status === 'done'
-                  ? 'Klart ✓'
+                  ? dict.progress.done
                   : r.status === 'skipped'
-                    ? 'Avstått'
-                    : 'Loggat'}{' '}
+                    ? dict.progress.skipped
+                    : dict.progress.logged}{' '}
                 ›
               </span>
             </button>
           ))
         ) : (
-          <div className="card empty">Din historik visas här när du börjar logga.</div>
+          <div className="card empty">{dict.progress.emptyHistory}</div>
         )}
       </section>
-    </>
+    </div>
   );
 }

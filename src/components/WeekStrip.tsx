@@ -1,18 +1,24 @@
 import { days, getPlan, schedule, workouts } from '../data/program';
 import { add, dow, fmt } from '../lib/date';
+import type { Lang } from '../lib/prefs';
 import type { AppState } from '../types/state';
+
+const EN_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 interface WeekStripProps {
   state: AppState;
   selected: string;
   onSelect: (date: string) => void;
+  lang: Lang;
 }
 
-export function WeekStrip({ state, selected, onSelect }: WeekStripProps) {
+export function WeekStrip({ state, selected, onSelect, lang }: WeekStripProps) {
   const mon = add(selected, -dow(selected));
+  const labels = lang === 'en' ? EN_DAYS : days;
+
   return (
     <div className="weekstrip">
-      {days.map((name, k) => {
+      {labels.map((name, k) => {
         const d = add(mon, k);
         const r = state.days[d];
         const p = getPlan(state, d);

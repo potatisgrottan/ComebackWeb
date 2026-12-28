@@ -1,4 +1,6 @@
-import { getDayInfo, getPhaseLabel, getPlan, mealNames, meals, times } from '../data/program';
+import { getDayInfo, getPlan, mealNames, meals, times } from '../data/program';
+import type { Dict } from '../i18n';
+import { hapticTick } from '../lib/motion';
 import type { AppState, DayRecord, MealRecord } from '../types/state';
 import { DateBar } from './DateBar';
 import { ProgressBar } from './Shared';
@@ -6,6 +8,7 @@ import { ProgressBar } from './Shared';
 interface FoodViewProps {
   state: AppState;
   selected: string;
+  dict: Dict;
   onSelectDate: (d: string) => void;
   onUpdateDay: (date: string, patch: Partial<DayRecord>) => void;
   onUpdateMeal: (date: string, index: number, patch: Partial<MealRecord>) => void;
@@ -14,6 +17,7 @@ interface FoodViewProps {
 export function FoodView({
   state,
   selected,
+  dict,
   onSelectDate,
   onUpdateDay,
   onUpdateMeal,
@@ -24,54 +28,62 @@ export function FoodView({
   const rest = p ? p.rest : [3, 6].includes(i.day);
   const done = Object.values(r.meals ?? {}).filter((x) => x?.done).length;
 
-  return (
-    <>
-      <div className="eyebrow">Kostplan · {getPhaseLabel(state, selected)}</div>
-      <h1>Mat.</h1>
-      <DateBar selected={selected} onChange={onSelectDate} />
+  const phaseLabel = i.active
+    ? dict.date.weekBlock(i.week, i.block)
+    : i.elapsed < 0
+      ? dict.date.beforeStart
+      : dict.date.finished;
 
-      <div className="hero">
+  return (
+    <div className="section-enter">
+      <div className="eyebrow" style={{ marginTop: 12 }}>
+        {dict.food.eyebrow}
+        {phaseLabel}
+      </div>
+      <h1 className="headline-enter">{dict.food.title}</h1>
+      <DateBar selected={selected} onChange={onSelectDate} dict={dict} />
+
+      <div className="card hero section">
         <div className="eyebrow">
-          {rest ? 'Vilodag' : 'Träningsdag'} · riktvärde enligt programmet
+          {rest ? dict.today.restDay : dict.today.trainingDay} · {dict.food.targetSub}
         </div>
-        <h2 style={{ fontSize: 36, marginTop: 8 }}>
+        <h2 style={{ fontSize: 34, marginTop: 6, color: 'var(--hero-ink)' }}>
           {rest ? '2 700–2 900' : '3 100–3 300'} kcal
         </h2>
-        <div className="grid3" style={{ marginTop: 14 }}>
+        <div className="grid3" style={{ marginTop: 12 }}>
           <div>
-            <small>Protein</small>
+            <small>{dict.food.protein}</small>
             <h3>200–220 g</h3>
           </div>
           <div>
-            <small>Kolhydrater</small>
+            <small>{dict.food.carbs}</small>
             <h3>350–400 g</h3>
           </div>
           <div>
-            <small>Fett</small>
+            <small>{dict.food.fat}</small>
             <h3>80–90 g</h3>
           </div>
         </div>
-        <p style={{ marginTop: 12, fontSize: 13 }}>
-          Programmets övergripande makromål. Måltiderna är exempel, inte näringsberäknade; för
-          vilodagar anges inga separata portioner.
-        </p>
+        <p style={{ marginTop: 10, fontSize: 13 }}>{dict.food.macroDisclaimer}</p>
       </div>
 
       <section className="section stack">
         <div className="row">
-          <h2>Dagens måltider</h2>
-          <small>{done}/6 markerade</small>
+          <h2>{dict.food.todayMeals}</h2>
+          <small>{dict.food.markedCount(done)}</small>
         </div>
-        <ProgressBar a={done} b={6} />
+        <ProgressBar a={done} b={6} label={dict.food.todayMeals} />
         <label>
-          Matval för dagen
+          {dict.food.dietForDay}
           <select
             value={r.diet !== undefined ? String(r.diet) : ''}
             onChange={(e) => onUpdateDay(selected, { diet: e.target.value })}
           >
-            <option value="">Standard ({state.diet === 1 ? 'fisk' : 'kött'})</option>
-            <option value="0">A · Kött / fågel</option>
-            <option value="1">B · Pescetariskt</option>
+            <option value="">
+              {dict.food.defaultLabel(state.diet === 1 ? dict.food.fishShort : dict.food.meatShort)}
+            </option>
+            <option value="0">{dict.food.meatOption}</option>
+            <option value="1">{dict.food.fishOption}</option>
           </select>
         </label>
 
@@ -89,30 +101,37 @@ export function FoodView({
             <article key={name} className="card meal">
               <input
                 type="checkbox"
-                aria-label={`${name} uppäten`}
+                aria-label={name}
                 checked={Boolean(mr.done)}
-                onChange={(e) => onUpdateMeal(selected, k, { done: e.target.checked })}
+                onChange={(e) => {
+                  hapticTick(e.target.checked ? 14 : 8);
+                  onUpdateMeal(selected, k, { done: e.target.checked });
+                }}
               />
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div className="time">{times[k]} · exempel</div>
+                <div className="time">
+                  {times[k]} · {dict.food.example}
+                </div>
                 <h3>{displayTitle}</h3>
                 <p>{meals[choice === 1 ? 1 : 0][k]}</p>
-                <details style={{ marginTop: 10 }}>
-                  <summary className="muted">Anpassa måltid / logga</summary>
+                <details style={{ marginTop: 8 }}>
+                  <summary className="muted" style={{ cursor: 'pointer', fontSize: 13 }}>
+                    {dict.food.customizeMeal}
+                  </summary>
                   <div className="stack" style={{ marginTop: 8 }}>
                     <label>
-                      Alternativ
+                      {dict.food.alternative}
                       <select
                         value={mr.choice !== undefined ? String(mr.choice) : ''}
                         onChange={(e) => onUpdateMeal(selected, k, { choice: e.target.value })}
                       >
-                        <option value="">Dagens standard</option>
-                        <option value="0">Kött / fågel</option>
-                        <option value="1">Pescetariskt</option>
+                        <option value="">{dict.food.dayDefault}</option>
+                        <option value="0">{dict.food.meatOption}</option>
+                        <option value="1">{dict.food.fishOption}</option>
                       </select>
                     </label>
                     <label>
-                      Vad jag faktiskt åt / ändringar
+                      {dict.food.whatIAte}
                       <textarea
                         value={mr.note ?? ''}
                         onChange={(e) => onUpdateMeal(selected, k, { note: e.target.value })}
@@ -127,19 +146,15 @@ export function FoodView({
       </section>
 
       <section className="section card stack">
-        <h2>Kost &amp; vätska</h2>
-        <p>
-          Kostschemat och måltiderna är oförändrade från föregående version. Det nya
-          träningsschemat anger inga särskilda tillskottsdagar, så sidan kopplar inte längre
-          kollagen automatiskt till de gamla passbokstäverna. Logga bara det du faktiskt använder.
-        </p>
+        <h2>{dict.food.extrasTitle}</h2>
+        <p>{dict.food.extrasBody}</p>
         <label className="check-row">
           <input
             type="checkbox"
             checked={Boolean(r.creatine)}
             onChange={(e) => onUpdateDay(selected, { creatine: e.target.checked })}
           />
-          Kreatin loggat (frivilligt)
+          {dict.food.creatine}
         </label>
         <label className="check-row">
           <input
@@ -147,10 +162,10 @@ export function FoodView({
             checked={Boolean(r.collagen)}
             onChange={(e) => onUpdateDay(selected, { collagen: e.target.checked })}
           />
-          Kollagen / C-vitamin loggat (frivilligt)
+          {dict.food.collagen}
         </label>
         <label>
-          Vatten (liter, frivilligt)
+          {dict.food.water}
           <input
             type="number"
             min="0"
@@ -159,11 +174,8 @@ export function FoodView({
             onChange={(e) => onUpdateDay(selected, { water: e.target.value })}
           />
         </label>
-        <p>
-          Programmet nämner 3–3,5 liter vatten som riktvärde; behovet varierar med bland annat
-          svettning och klimat. Drick inte för att tvinga upp en siffra.
-        </p>
+        <p>{dict.food.waterNote}</p>
       </section>
-    </>
+    </div>
   );
 }

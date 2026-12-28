@@ -1,0 +1,216 @@
+/* ==========================================================================
+   COMEBACK — Shared Motion System (GPU-composited, input-non-blocking)
+   ========================================================================== */
+
+/* Radial section color sweep originating from the tapped tab */
+.theme-sweep-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  background: var(--sweep-color, #063b28);
+  animation: tabSweep 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: clip-path, opacity;
+}
+
+@keyframes tabSweep {
+  0% {
+    clip-path: circle(0px at var(--sweep-x, 50vw) var(--sweep-y, 92vh));
+    opacity: 0.42;
+  }
+  65% {
+    clip-path: circle(135vmax at var(--sweep-x, 50vw) var(--sweep-y, 92vh));
+    opacity: 0.22;
+  }
+  100% {
+    clip-path: circle(145vmax at var(--sweep-x, 50vw) var(--sweep-y, 92vh));
+    opacity: 0;
+  }
+}
+
+/* Section headline slide-in (~300ms) */
+.section-enter {
+  animation: sectionSlideIn 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes sectionSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.headline-enter {
+  animation: headlineSlide 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes headlineSlide {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* Self-drawing SVG checkmark */
+.check-svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+.check-svg path {
+  stroke-dasharray: 28;
+  stroke-dashoffset: 28;
+  animation: drawTick 280ms cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+}
+
+@keyframes drawTick {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Smooth button press feedback */
+button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* Progress bars glide smoothly */
+.progress span {
+  transition: width 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Flying XP particle (also ready for Stage 4) */
+.xp-fly-particle {
+  position: fixed;
+  z-index: 90;
+  pointer-events: none;
+  font-weight: 800;
+  font-size: 13px;
+  color: #112209;
+  background: #d2f66e;
+  border-radius: 999px;
+  padding: 4px 10px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+  transform: translate(-50%, -50%);
+  animation: flyToBar 660ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes flyToBar {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(0.9);
+  }
+  25% {
+    transform: translate(calc(-50% + var(--dx) * 0.2), calc(-50% + var(--dy) * 0.2 - 18px)) scale(1.1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.5);
+  }
+}
+
+/* Quick-add bottom sheet animation */
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: rgba(5, 16, 12, 0.52);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  animation: fadeIn 180ms ease-out both;
+}
+
+.sheet-panel {
+  width: 100%;
+  max-width: 520px;
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 22px 22px 0 0;
+  padding: 18px 18px calc(20px + env(safe-area-inset-bottom));
+  box-shadow: 0 -10px 36px rgba(0, 0, 0, 0.28);
+  animation: sheetUp 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes sheetUp {
+  from { transform: translateY(36px); opacity: 0.6; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+/* Celebration overlay scaffold (tap away — used in Stage 4) */
+.celebrate-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(6, 59, 40, 0.92);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  text-align: center;
+  cursor: pointer;
+  animation: fadeIn 200ms ease-out both;
+}
+
+/* Respect system & in-app reduce-motion */
+@media (prefers-reduced-motion: reduce) {
+  .theme-sweep-overlay,
+  .xp-fly-particle {
+    display: none !important;
+  }
+  .section-enter,
+  .headline-enter,
+  .sheet-backdrop,
+  .sheet-panel,
+  .celebrate-overlay {
+    animation: none !important;
+  }
+  .check-svg path {
+    stroke-dashoffset: 0 !important;
+    animation: none !important;
+  }
+  .progress span,
+  button {
+    transition: none !important;
+    transform: none !important;
+  }
+}
+
+[data-reduce-motion='true'] .theme-sweep-overlay,
+[data-reduce-motion='true'] .xp-fly-particle {
+  display: none !important;
+}
+
+[data-reduce-motion='true'] .section-enter,
+[data-reduce-motion='true'] .headline-enter,
+[data-reduce-motion='true'] .sheet-backdrop,
+[data-reduce-motion='true'] .sheet-panel,
+[data-reduce-motion='true'] .celebrate-overlay {
+  animation: none !important;
+}
+
+[data-reduce-motion='true'] .check-svg path {
+  stroke-dashoffset: 0 !important;
+  animation: none !important;
+}
+
+[data-reduce-motion='true'] .progress span,
+[data-reduce-motion='true'] button {
+  transition: none !important;
+  transform: none !important;
+}

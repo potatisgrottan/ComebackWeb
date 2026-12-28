@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FoodView } from './components/FoodView';
+import { NavIcon } from './components/Icons';
 import { MoreView } from './components/MoreView';
 import { ProgressView } from './components/ProgressView';
+import { QuickAddSheet } from './components/QuickAddSheet';
 import { TodayView } from './components/TodayView';
 import { TrainingView } from './components/TrainingView';
+import { getDict } from './i18n';
 import { today } from './lib/date';
+import { hapticTick, prefersReducedMotion } from './lib/motion';
+import { readPrefs, writePrefs, type AppPrefs } from './lib/prefs';
 import {
   KEY,
   copyText,
@@ -34,13 +39,25 @@ import type {
   WeekRecord,
 } from './types/state';
 
-const TABS: Array<[TabId, string, string]> = [
-  ['today', '⌂', 'Idag'],
-  ['training', '↗', 'Träning'],
-  ['food', '◉', 'Mat'],
-  ['progress', '▥', 'Utveckling'],
-  ['more', '⚙', 'Mer'],
-];
+const SWEEP_COLORS: Record<TabId, string> = {
+  today: '#063b28',
+  training: '#094a32',
+  food: '#c24c14',
+  progress: '#0a281d',
+  more: '#2d3531',
+};
+
+interface SweepState {
+  id: number;
+  color: string;
+  x: number;
+  y: number;
+}
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
 
 export function App() {
   const initialRef = useRef<ReturnType<typeof loadInitialState> | null>(null);
@@ -51,16 +68,24 @@ export function App() {
   const [loadBlocked, setLoadBlocked] = useState(initialRef.current.loadBlocked);
   const [rawUnreadable, setRawUnreadable] = useState(initialRef.current.rawUnreadable);
   const [loadError, setLoadError] = useState(initialRef.current.loadError);
-  const [saveLabel, setSaveLabel] = useState(
-    initialRef.current.loadBlocked
-      ? 'Lagring pausad – exportera rådata'
-      : initialRef.current.storageOK
-        ? 'Lokal träningslogg'
-        : 'Ej sparat – exportera backup',
-  );
+  const [savedFlag, setSavedFlag] = useState<'idle' | 'saved' | 'error'>('idle');
+
+  const [prefs, setPrefs] = useState<AppPrefs>(() => readPrefs());
+  const dict = getDict(prefs.lang);
 
   const [selected, setSelected] = useState(today());
   const [tab, setTab] = useState<TabId>('today');
+  const [quickOpen, setQuickOpen] = useState(false);
+  const [sweep, setSweep] = useState<SweepState | null>(null);
+  const sweepIdRef = useRef(0);
+
+  // PWA install prompt
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [isInstalled, setIsInstalled] = useState(() =>
+    typeof window !== 'undefined'
+      ? window.matchMedia?.('(display-mode: standalone)').matches ?? false
+      : false,
+  );
 
   // Stage 2: Supabase Auth & Offline-first Sync
   const [userId, setUserId] = useState<string | null>(null);
@@ -84,6 +109,63 @@ export function App() {
   const syncingRef = useRef(false);
   const lastTodayRef = useRef(today());
 
+  // Apply html lang & theme-color meta tag
+  useEffect(() => {
+    document.documentElement.lang = prefs.lang;
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', SWEEP_COLORS[tab]);
+    }
+  }, [prefs.lang, tab]);
+
+  // Listen for Android PWA install event
+  useEffect(() => {
+    const onPrompt = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    const onInstalled = () => {
+      setIsInstalled(true);
+      setInstallPrompt(null);
+    };
+    window.addEventListener('beforeinstallprompt', onPrompt);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onPrompt);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
+
+  const updatePrefs = useCallback((patch: Partial<AppPrefs>) => {
+    setPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      writePrefs(next);
+      return next;
+    });
+  }, []);
+
+  const switchTab = useCallback(
+    (nextTab: TabId, originEl?: HTMLElement | null) => {
+      if (nextTab === tab) return;
+      hapticTick(8);
+
+      if (!prefersReducedMotion(prefs.reduceMotion)) {
+        const rect = originEl?.getBoundingClientRect();
+        const x = rect ? rect.left + rect.width / 2 : window.innerWidth / 2;
+        const y = rect ? rect.top + rect.height / 2 : window.innerHeight - 36;
+        const id = ++sweepIdRef.current;
+        setSweep({ id, color: SWEEP_COLORS[nextTab], x, y });
+        window.setTimeout(() => {
+          setSweep((cur) => (cur?.id === id ? null : cur));
+        }, 360);
+      }
+
+      setTab(nextTab);
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    },
+    [prefs.reduceMotion, tab],
+  );
+
   const updateSyncMeta = useCallback((patch: Partial<SyncMeta>) => {
     setSyncMeta((prev) => {
       const next = { ...prev, ...patch };
@@ -99,7 +181,7 @@ export function App() {
       if (!navigator.onLine) {
         updateSyncMeta({ pendingSync: true });
         setSyncStatus('offline');
-        setSyncMessage('Offline – ändringar är sparade lokalt och synkas när du är online.');
+        setSyncMessage('');
         return;
       }
 
@@ -117,18 +199,14 @@ export function App() {
       if (result.conflict) {
         setPendingCloudRow(result.conflict);
         setSyncStatus('conflict');
-        setSyncMessage('Molnet har uppdaterats från en annan enhet.');
+        setSyncMessage('');
         return;
       }
 
       if (result.error || !result.row) {
         updateSyncMeta({ pendingSync: true });
         setSyncStatus(navigator.onLine ? 'error' : 'offline');
-        setSyncMessage(
-          navigator.onLine
-            ? `Synk misslyckades (${result.error ?? 'okänt fel'}). Sparat lokalt.`
-            : 'Offline – sparad lokalt och väntar på nätverk.',
-        );
+        setSyncMessage(result.error ?? '');
         return;
       }
 
@@ -152,15 +230,11 @@ export function App() {
   const schedulePush = useCallback(() => {
     const uid = userIdRef.current;
     if (!uid || loadBlockedRef.current) return;
-    if (!syncMetaRef.current.migratedUserIds.includes(uid)) {
-      // Never auto-push before user confirms initial migration!
-      return;
-    }
+    if (!syncMetaRef.current.migratedUserIds.includes(uid)) return;
 
     updateSyncMeta({ pendingSync: true });
     if (!navigator.onLine) {
       setSyncStatus('offline');
-      setSyncMessage('Offline – sparad lokalt och väntar på nätverk.');
       return;
     }
 
@@ -177,14 +251,11 @@ export function App() {
       setState((prev) => {
         const next = updater(prev);
         stateRef.current = next;
-        if (loadBlockedRef.current) {
-          setSaveLabel('Lagring pausad – exportera rådata');
-          return prev;
-        }
+        if (loadBlockedRef.current) return prev;
         const ok = saveState(next, false);
         setStorageOK(ok);
+        setSavedFlag(ok ? 'saved' : 'error');
         writeMeta({ localUpdatedAt: new Date().toISOString() });
-        setSaveLabel(ok ? 'Sparat lokalt ✓' : 'Ej sparat – exportera backup');
         if (!skipSync) schedulePush();
         return next;
       });
@@ -196,21 +267,18 @@ export function App() {
     async (uid: string) => {
       if (loadBlockedRef.current) {
         setSyncStatus('error');
-        setSyncMessage('Kan inte synka förrän oläsbar lokal data är exporterad/åtgärdad.');
         return;
       }
       if (!navigator.onLine) {
         setSyncStatus('offline');
-        setSyncMessage('Offline – använder lokal logg.');
         return;
       }
 
       setSyncStatus('checking');
-      setSyncMessage('');
       const fetched = await fetchCloudState(uid);
       if (fetched.error) {
         setSyncStatus('error');
-        setSyncMessage(`Kunde inte läsa molndata: ${fetched.error}`);
+        setSyncMessage(fetched.error);
         return;
       }
 
@@ -218,23 +286,18 @@ export function App() {
       const localHasData = hasMeaningfulData(local);
       const alreadyMigrated = syncMetaRef.current.migratedUserIds.includes(uid);
 
-      // Case A: Cloud is empty
       if (!fetched.row) {
         if (localHasData || !alreadyMigrated) {
           setPendingCloudRow(null);
           setSyncStatus('needs_migration');
-          setSyncMessage('Bekräfta att du vill ladda upp din lokala logg till molnkontot.');
           return;
         }
         await pushNow(uid, true);
         return;
       }
 
-      // Case B: Cloud has data
       const cloud = fetched.row.payload;
-      const equal = canonicalJson(local) === canonicalJson(cloud);
-
-      if (equal) {
+      if (canonicalJson(local) === canonicalJson(cloud)) {
         setPendingCloudRow(null);
         const migratedUserIds = alreadyMigrated
           ? syncMetaRef.current.migratedUserIds
@@ -250,15 +313,12 @@ export function App() {
         return;
       }
 
-      // Local not yet migrated and has real data that differs from cloud -> ask user!
       if (!alreadyMigrated && localHasData) {
         setPendingCloudRow(fetched.row);
         setSyncStatus('conflict');
-        setSyncMessage('Både den här enheten och molnet innehåller data.');
         return;
       }
 
-      // Already migrated with pending local changes -> push (with conflict check)
       if (alreadyMigrated && syncMetaRef.current.pendingSync) {
         if (
           syncMetaRef.current.lastCloudUpdatedAt &&
@@ -266,14 +326,12 @@ export function App() {
         ) {
           setPendingCloudRow(fetched.row);
           setSyncStatus('conflict');
-          setSyncMessage('En annan enhet ändrade molndata medan du var offline.');
           return;
         }
         await pushNow(uid);
         return;
       }
 
-      // Clean local (or brand-new device with empty local data) -> pull cloud safely
       if (localHasData) {
         writeSafety(`Före synk från moln (${today()})`, readRawState() ?? JSON.stringify(local));
       }
@@ -292,12 +350,11 @@ export function App() {
         migratedUserIds,
       });
       setSyncStatus('idle');
-      setSyncMessage('Hämtade senaste data från molnet.');
     },
     [pushNow, updateSyncMeta],
   );
 
-  // Subscribe to Supabase auth session
+  // Supabase Auth listener
   useEffect(() => {
     const supabase = getSupabaseClient();
     if (!supabase) return;
@@ -308,11 +365,8 @@ export function App() {
       const user = data.session?.user ?? null;
       setUserId(user?.id ?? null);
       setUserEmail(user?.email ?? null);
-      if (user) {
-        void reconcileWithCloud(user.id);
-      } else {
-        setSyncStatus('signed_out');
-      }
+      if (user) void reconcileWithCloud(user.id);
+      else setSyncStatus('signed_out');
     });
 
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
@@ -320,12 +374,10 @@ export function App() {
       const user = session?.user ?? null;
       setUserId(user?.id ?? null);
       setUserEmail(user?.email ?? null);
-      if (user) {
-        void reconcileWithCloud(user.id);
-      } else {
+      if (user) void reconcileWithCloud(user.id);
+      else {
         setPendingCloudRow(null);
         setSyncStatus('signed_out');
-        setSyncMessage('');
       }
     });
 
@@ -335,7 +387,7 @@ export function App() {
     };
   }, [reconcileWithCloud]);
 
-  // Day rollover + reconnect sync triggers
+  // Day rollover & reconnect sync
   useEffect(() => {
     const rollover = () => {
       const t = today();
@@ -354,17 +406,18 @@ export function App() {
       }
     };
     const onOffline = () => {
-      if (userIdRef.current) {
-        setSyncStatus('offline');
-        setSyncMessage('Offline – ändringar sparas lokalt.');
-      }
+      if (userIdRef.current) setSyncStatus('offline');
     };
     const onVisibility = () => {
       rollover();
-      if (document.visibilityState === 'visible' && userIdRef.current && navigator.onLine) {
-        if (syncMetaRef.current.pendingSync && syncMetaRef.current.migratedUserIds.includes(userIdRef.current)) {
-          void pushNow(userIdRef.current);
-        }
+      if (
+        document.visibilityState === 'visible' &&
+        userIdRef.current &&
+        navigator.onLine &&
+        syncMetaRef.current.pendingSync &&
+        syncMetaRef.current.migratedUserIds.includes(userIdRef.current)
+      ) {
+        void pushNow(userIdRef.current);
       }
     };
 
@@ -373,7 +426,6 @@ export function App() {
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
     const id = window.setInterval(rollover, 30000);
-
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('focus', rollover);
@@ -418,10 +470,7 @@ export function App() {
         const cur = ex[exId] ?? { sets: [], done: false, note: '' };
         return {
           ...prev,
-          days: {
-            ...prev.days,
-            [date]: { ...d, ex: { ...ex, [exId]: { ...cur, ...patch } } },
-          },
+          days: { ...prev.days, [date]: { ...d, ex: { ...ex, [exId]: { ...cur, ...patch } } } },
         };
       });
     },
@@ -438,10 +487,7 @@ export function App() {
         sets[idx] = { ...(sets[idx] ?? {}), ...patch };
         return {
           ...prev,
-          days: {
-            ...prev.days,
-            [date]: { ...d, ex: { ...ex, [exId]: { ...cur, sets } } },
-          },
+          days: { ...prev.days, [date]: { ...d, ex: { ...ex, [exId]: { ...cur, sets } } } },
         };
       });
     },
@@ -459,10 +505,7 @@ export function App() {
         sets.push({});
         return {
           ...prev,
-          days: {
-            ...prev.days,
-            [date]: { ...d, ex: { ...ex, [exId]: { ...cur, sets } } },
-          },
+          days: { ...prev.days, [date]: { ...d, ex: { ...ex, [exId]: { ...cur, sets } } } },
         };
       });
     },
@@ -491,10 +534,7 @@ export function App() {
     (stage: string, field: string, value: string) => {
       applyLocalState((prev) => ({
         ...prev,
-        tests: {
-          ...prev.tests,
-          [stage]: { ...(prev.tests[stage] ?? {}), [field]: value },
-        },
+        tests: { ...prev.tests, [stage]: { ...(prev.tests[stage] ?? {}), [field]: value } },
       }));
     },
     [applyLocalState],
@@ -525,7 +565,7 @@ export function App() {
       stateRef.current = nextState;
       setState(nextState);
       setStorageOK(true);
-      setSaveLabel('Sparat lokalt ✓');
+      setSavedFlag('saved');
       setSelected(today());
       schedulePush();
       return true;
@@ -554,7 +594,7 @@ export function App() {
       stateRef.current = nextState;
       setState(nextState);
       setStorageOK(true);
-      setSaveLabel('Sparat lokalt ✓');
+      setSavedFlag('saved');
       setSelected(today());
       schedulePush();
       return true;
@@ -574,23 +614,26 @@ export function App() {
     stateRef.current = nextState;
     setState(nextState);
     setSelected(today());
-    setSaveLabel('Sparat lokalt ✓');
+    setSavedFlag('saved');
     schedulePush();
   }, [loadBlocked, rawUnreadable, schedulePush]);
 
   const handleSendMagicLink = useCallback(async (email: string) => {
     const supabase = getSupabaseClient();
-    if (!supabase) return { ok: false, msg: 'Supabase är inte konfigurerat.' };
+    if (!supabase) return { ok: false, msg: 'Supabase not configured.' };
     const { error } = await supabase.auth.signInWithOtp({
       email,
       options: { emailRedirectTo: window.location.origin },
     });
-    if (error) return { ok: false, msg: `Kunde inte skicka länk: ${error.message}` };
+    if (error) return { ok: false, msg: error.message };
     return {
       ok: true,
-      msg: 'Inloggningslänk skickad! Öppna e-postmeddelandet på din enhet och tryck på länken.',
+      msg:
+        prefs.lang === 'en'
+          ? 'Magic link sent! Open the email on this device and tap the link.'
+          : 'Inloggningslänk skickad! Öppna e-postmeddelandet på din enhet och tryck på länken.',
     };
-  }, []);
+  }, [prefs.lang]);
 
   const handleSignOut = useCallback(async () => {
     const supabase = getSupabaseClient();
@@ -627,229 +670,336 @@ export function App() {
     });
     setPendingCloudRow(null);
     setSyncStatus('idle');
-    setSyncMessage('Molndata laddat på denna enhet. Tidigare lokal data ligger i säkerhetskopian.');
   }, [pendingCloudRow, updateSyncMeta]);
 
   const handleChooseLocalOverCloud = useCallback(async () => {
     if (!userIdRef.current) return;
-    if (
-      !confirm(
-        'Ersätta molndata med den lokala loggen på den här enheten? Exportera gärna lokal backup först.',
-      )
-    ) {
-      return;
-    }
+    if (!confirm('Replace cloud data with local data on this device?')) return;
     await pushNow(userIdRef.current, true);
   }, [pushNow]);
 
-  const headerPillClass =
-    syncStatus === 'idle'
-      ? 'ok'
-      : syncStatus === 'error' || syncStatus === 'conflict'
-        ? 'err'
-        : 'warn';
+  const handleInstallApp = useCallback(async () => {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    const res = await installPrompt.userChoice;
+    if (res.outcome === 'accepted') setIsInstalled(true);
+    setInstallPrompt(null);
+  }, [installPrompt]);
 
-  const headerPillText =
+  const saveLabel = loadBlocked
+    ? dict.app.loadPaused
+    : !storageOK || savedFlag === 'error'
+      ? dict.app.notSaved
+      : savedFlag === 'saved'
+        ? dict.app.savedLocal
+        : dict.app.localLog;
+
+  const pillText =
     syncStatus === 'idle'
-      ? 'Synkad'
+      ? dict.sync.synced
       : syncStatus === 'syncing'
-        ? 'Synkar…'
+        ? dict.sync.syncing
         : syncStatus === 'pending'
-          ? 'Väntar på synk'
+          ? dict.sync.pending
           : syncStatus === 'offline'
-            ? 'Offline'
+            ? dict.sync.offline
             : syncStatus === 'needs_migration'
-              ? 'Migrera data'
+              ? dict.sync.needsMigration
               : syncStatus === 'conflict'
-                ? 'Synkkonflikt'
+                ? dict.sync.conflict
                 : syncStatus === 'error'
-                  ? 'Synkfel'
+                  ? dict.sync.error
                   : '';
 
+  const todayKey = today();
+  const todayRec = state.days[todayKey] ?? {};
+
   return (
-    <div className="wrap">
-      <header className="top">
-        <div className="brand">
-          <div className="mark" aria-hidden="true">
-            50
-          </div>
-          <div>
-            COMEBACK<span style={{ color: 'var(--accent)' }}>.</span>
-            <div className="brand-sub">OLHEIM / THE RETURN</div>
-          </div>
-        </div>
-        <div className="save" role="status">
-          {userEmail && headerPillText ? (
-            <button
-              className={`sync-pill ${headerPillClass}`}
-              onClick={() => setTab('more')}
-              aria-label="Synkstatus – öppna Mer"
-            >
-              <span className="dot" aria-hidden="true" />
-              {headerPillText}
-            </button>
-          ) : (
-            saveLabel
-          )}
-        </div>
-      </header>
+    <div
+      className="app-shell"
+      data-theme={tab}
+      data-reduce-motion={prefs.reduceMotion ? 'true' : 'false'}
+    >
+      {sweep && (
+        <div
+          key={sweep.id}
+          className="theme-sweep-overlay"
+          style={
+            {
+              '--sweep-color': sweep.color,
+              '--sweep-x': `${sweep.x}px`,
+              '--sweep-y': `${sweep.y}px`,
+            } as React.CSSProperties
+          }
+          aria-hidden="true"
+        />
+      )}
 
-      <nav className="nav" aria-label="Huvudmeny">
-        {TABS.map(([id, ico, name]) => (
-          <button
-            key={id}
-            className={tab === id ? 'active' : ''}
-            aria-current={tab === id ? 'page' : undefined}
-            onClick={() => {
-              setTab(id);
-              window.scrollTo(0, 0);
-            }}
-          >
-            <span className="ico" aria-hidden="true">
-              {ico}
-            </span>
-            {name}
-          </button>
-        ))}
-      </nav>
-
-      <main>
-        {loadBlocked && (
-          <div className="backup-alert" role="alert">
-            <strong>Varning: befintlig data kunde inte laddas</strong>
-            <div>{loadError}</div>
-            <small>
-              Appen skriver inte över din sparade nyckel (<code>{KEY}</code>) automatiskt.
-              Exportera rådata först innan du importerar en backup eller återställer.
-            </small>
-            <div className="row">
-              <button
-                className="primary"
-                onClick={() =>
-                  rawUnreadable &&
-                  downloadText(rawUnreadable, `comeback-raw-${today()}.txt`, 'text/plain')
-                }
-              >
-                Exportera rådata
-              </button>
-              <button onClick={() => void copyText(rawUnreadable)}>Kopiera rådata</button>
-              <button className="ghost" onClick={() => setTab('more')}>
-                Öppna backup under Mer
-              </button>
+      <div className="wrap">
+        <header className="top">
+          <div className="brand">
+            <div className="mark" aria-hidden="true">
+              50
+            </div>
+            <div>
+              COMEBACK<span style={{ color: 'var(--accent)' }}>.</span>
+              <div className="brand-sub">{dict.app.brandSub}</div>
             </div>
           </div>
-        )}
 
-        {!storageOK && !loadBlocked && (
-          <div className="backup-alert" role="alert">
-            <strong>Lokal lagring otillgänglig</strong>
-            <small>Exportera backup under Mer så att du inte tappar dagens ändringar.</small>
-          </div>
-        )}
-
-        {tab !== 'more' && (syncStatus === 'needs_migration' || syncStatus === 'conflict') && (
-          <div className={`sync-banner ${syncStatus === 'conflict' ? 'warn' : ''}`}>
-            <span>
-              {syncStatus === 'needs_migration'
-                ? 'Inloggad! Bekräfta migrering av din lokala logg till molnet.'
-                : 'Synkkonflikt upptäckt – välj vilken version som ska gälla.'}
-            </span>
-            <button className="primary" onClick={() => setTab('more')}>
-              Granska under Mer
+          <div className="top-right">
+            <button
+              type="button"
+              className="lang-toggle"
+              onClick={() => updatePrefs({ lang: prefs.lang === 'sv' ? 'en' : 'sv' })}
+              aria-label="Toggle language"
+            >
+              {prefs.lang === 'sv' ? 'SV' : 'EN'}
             </button>
+            {userEmail && pillText ? (
+              <button
+                type="button"
+                className={`sync-pill ${
+                  syncStatus === 'idle'
+                    ? 'ok'
+                    : syncStatus === 'error' || syncStatus === 'conflict'
+                      ? 'err'
+                      : 'warn'
+                }`}
+                onClick={(e) => switchTab('more', e.currentTarget)}
+                aria-label={dict.sync.pillAria}
+              >
+                <span className="dot" aria-hidden="true" />
+                {pillText}
+              </button>
+            ) : (
+              <span className="save" role="status">
+                {saveLabel}
+              </span>
+            )}
           </div>
-        )}
+        </header>
 
-        {tab === 'today' && (
-          <TodayView
-            state={state}
-            selected={selected}
-            onSelectDate={setSelected}
-            onTab={(t) => {
-              setTab(t);
-              window.scrollTo(0, 0);
+        <main>
+          {loadBlocked && (
+            <div className="backup-alert" role="alert">
+              <strong>{dict.alerts.loadBlockedTitle}</strong>
+              <div>{loadError}</div>
+              <small>
+                Key: <code>{KEY}</code>
+              </small>
+              <div className="row">
+                <button
+                  className="primary"
+                  onClick={() =>
+                    rawUnreadable &&
+                    downloadText(rawUnreadable, `comeback-raw-${today()}.txt`, 'text/plain')
+                  }
+                >
+                  {dict.alerts.exportRaw}
+                </button>
+                <button onClick={() => void copyText(rawUnreadable)}>{dict.alerts.copyRaw}</button>
+                <button className="ghost" onClick={(e) => switchTab('more', e.currentTarget)}>
+                  {dict.alerts.openBackup}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {!storageOK && !loadBlocked && (
+            <div className="backup-alert" role="alert">
+              <strong>{dict.alerts.storageUnavailable}</strong>
+              <small>{dict.alerts.storageUnavailableHint}</small>
+            </div>
+          )}
+
+          {tab !== 'more' && (syncStatus === 'needs_migration' || syncStatus === 'conflict') && (
+            <div className={`sync-banner ${syncStatus === 'conflict' ? 'warn' : ''}`}>
+              <span>
+                {syncStatus === 'needs_migration'
+                  ? dict.sync.bannerMigration
+                  : dict.sync.bannerConflict}
+              </span>
+              <button className="primary" onClick={(e) => switchTab('more', e.currentTarget)}>
+                {dict.sync.reviewUnderMore}
+              </button>
+            </div>
+          )}
+
+          {tab === 'today' && (
+            <TodayView
+              state={state}
+              selected={selected}
+              dict={dict}
+              lang={prefs.lang}
+              reduceMotion={prefs.reduceMotion}
+              onSelectDate={setSelected}
+              onTab={(t) => switchTab(t)}
+              onUpdateDay={handleUpdateDay}
+              onCheckMeal={(date, idx, done) => handleUpdateMeal(date, idx, { done })}
+            />
+          )}
+
+          {tab === 'training' && (
+            <TrainingView
+              state={state}
+              selected={selected}
+              dict={dict}
+              lang={prefs.lang}
+              reduceMotion={prefs.reduceMotion}
+              onSelectDate={setSelected}
+              onUpdateDay={handleUpdateDay}
+              onSetWorkoutChoice={handleSetWorkoutChoice}
+              onUpdateExercise={handleUpdateExercise}
+              onUpdateSet={handleUpdateSet}
+              onAddSet={handleAddSet}
+            />
+          )}
+
+          {tab === 'food' && (
+            <FoodView
+              state={state}
+              selected={selected}
+              dict={dict}
+              onSelectDate={setSelected}
+              onUpdateDay={handleUpdateDay}
+              onUpdateMeal={handleUpdateMeal}
+            />
+          )}
+
+          {tab === 'progress' && (
+            <ProgressView
+              state={state}
+              dict={dict}
+              onUpdateTest={handleUpdateTest}
+              onUpdateWeek={handleUpdateWeek}
+              onOpenDate={(d) => {
+                setSelected(d);
+                switchTab('training');
+              }}
+            />
+          )}
+
+          {tab === 'more' && (
+            <MoreView
+              state={state}
+              dict={dict}
+              prefs={prefs}
+              onUpdatePrefs={updatePrefs}
+              canInstall={Boolean(installPrompt)}
+              isInstalled={isInstalled}
+              onInstallApp={handleInstallApp}
+              onNavigate={(t) => switchTab(t)}
+              syncStatus={syncStatus}
+              syncMeta={syncMeta}
+              syncMessage={syncMessage}
+              userEmail={userEmail}
+              pendingCloudRow={pendingCloudRow}
+              onChangeStart={(date) => {
+                applyLocalState((prev) => ({ ...prev, start: date }));
+                setSelected(date);
+              }}
+              onChangeTryout={(date) => applyLocalState((prev) => ({ ...prev, tryout: date }))}
+              onChangeDiet={(diet) => applyLocalState((prev) => ({ ...prev, diet }))}
+              onToggleWorkWeek={(date, checked) =>
+                applyLocalState((prev) => ({
+                  ...prev,
+                  workWeeks: checked
+                    ? [...prev.workWeeks.filter((d) => d !== date), date]
+                    : prev.workWeeks.filter((d) => d !== date),
+                }))
+              }
+              onApplyImport={handleApplyImport}
+              onRestoreSafety={handleRestoreSafety}
+              onResetAll={handleResetAll}
+              onSendMagicLink={handleSendMagicLink}
+              onSignOut={handleSignOut}
+              onSyncNow={async () => {
+                if (userIdRef.current) await reconcileWithCloud(userIdRef.current);
+              }}
+              onMigrateLocalToCloud={handleMigrateLocalToCloud}
+              onChooseCloudOverLocal={handleChooseCloudOverLocal}
+              onChooseLocalOverCloud={handleChooseLocalOverCloud}
+            />
+          )}
+        </main>
+
+        <footer className="foot">{userEmail ? dict.app.footerSynced : dict.app.footerLocal}</footer>
+      </div>
+
+      {/* Unified bottom bar: Idag, Träning, +, Mat, Mer (Karriär appears in Stage 6) */}
+      <nav className="nav" aria-label={dict.nav.mainMenu}>
+        <div className="nav-inner">
+          <button
+            type="button"
+            className={`nav-tab ${tab === 'today' ? 'active' : ''}`}
+            aria-current={tab === 'today' ? 'page' : undefined}
+            onClick={(e) => switchTab('today', e.currentTarget)}
+          >
+            <NavIcon name="today" />
+            <span>{dict.nav.today}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`nav-tab ${tab === 'training' ? 'active' : ''}`}
+            aria-current={tab === 'training' ? 'page' : undefined}
+            onClick={(e) => switchTab('training', e.currentTarget)}
+          >
+            <NavIcon name="training" />
+            <span>{dict.nav.training}</span>
+          </button>
+
+          <button
+            type="button"
+            className="nav-fab"
+            aria-label={dict.nav.quickAdd}
+            onClick={() => {
+              hapticTick(12);
+              setQuickOpen(true);
             }}
-            onUpdateDay={handleUpdateDay}
-          />
-        )}
+          >
+            +
+          </button>
 
-        {tab === 'training' && (
-          <TrainingView
-            state={state}
-            selected={selected}
-            onSelectDate={setSelected}
-            onUpdateDay={handleUpdateDay}
-            onSetWorkoutChoice={handleSetWorkoutChoice}
-            onUpdateExercise={handleUpdateExercise}
-            onUpdateSet={handleUpdateSet}
-            onAddSet={handleAddSet}
-          />
-        )}
+          <button
+            type="button"
+            className={`nav-tab ${tab === 'food' ? 'active' : ''}`}
+            aria-current={tab === 'food' ? 'page' : undefined}
+            onClick={(e) => switchTab('food', e.currentTarget)}
+          >
+            <NavIcon name="food" />
+            <span>{dict.nav.food}</span>
+          </button>
 
-        {tab === 'food' && (
-          <FoodView
-            state={state}
-            selected={selected}
-            onSelectDate={setSelected}
-            onUpdateDay={handleUpdateDay}
-            onUpdateMeal={handleUpdateMeal}
-          />
-        )}
+          <button
+            type="button"
+            className={`nav-tab ${tab === 'more' ? 'active' : ''}`}
+            aria-current={tab === 'more' ? 'page' : undefined}
+            onClick={(e) => switchTab('more', e.currentTarget)}
+          >
+            <NavIcon name="more" />
+            <span>{dict.nav.more}</span>
+          </button>
+        </div>
+      </nav>
 
-        {tab === 'progress' && (
-          <ProgressView
-            state={state}
-            onUpdateTest={handleUpdateTest}
-            onUpdateWeek={handleUpdateWeek}
-            onOpenDate={(d) => {
-              setSelected(d);
-              setTab('training');
-              window.scrollTo(0, 0);
-            }}
-          />
-        )}
-
-        {tab === 'more' && (
-          <MoreView
-            state={state}
-            syncStatus={syncStatus}
-            syncMeta={syncMeta}
-            syncMessage={syncMessage}
-            userEmail={userEmail}
-            pendingCloudRow={pendingCloudRow}
-            onChangeStart={(date) => {
-              applyLocalState((prev) => ({ ...prev, start: date }));
-              setSelected(date);
-            }}
-            onChangeTryout={(date) => applyLocalState((prev) => ({ ...prev, tryout: date }))}
-            onChangeDiet={(diet) => applyLocalState((prev) => ({ ...prev, diet }))}
-            onToggleWorkWeek={(date, checked) =>
-              applyLocalState((prev) => ({
-                ...prev,
-                workWeeks: checked
-                  ? [...prev.workWeeks.filter((d) => d !== date), date]
-                  : prev.workWeeks.filter((d) => d !== date),
-              }))
-            }
-            onApplyImport={handleApplyImport}
-            onRestoreSafety={handleRestoreSafety}
-            onResetAll={handleResetAll}
-            onSendMagicLink={handleSendMagicLink}
-            onSignOut={handleSignOut}
-            onSyncNow={async () => {
-              if (userIdRef.current) await reconcileWithCloud(userIdRef.current);
-            }}
-            onMigrateLocalToCloud={handleMigrateLocalToCloud}
-            onChooseCloudOverLocal={handleChooseCloudOverLocal}
-            onChooseLocalOverCloud={handleChooseLocalOverCloud}
-          />
-        )}
-      </main>
-
-      <footer className="foot">
-        COMEBACK / 12 veckor · Ditt program, din takt. Data sparas lokalt
-        {userEmail ? ' och synkas privat med ditt konto.' : ' i den här webbläsaren.'}
-      </footer>
+      <QuickAddSheet
+        open={quickOpen}
+        onClose={() => setQuickOpen(false)}
+        dict={dict}
+        todayRecord={todayRec}
+        onToggleSessionDone={() => {
+          setSelected(todayKey);
+          handleUpdateDay(todayKey, { status: todayRec.status === 'done' ? '' : 'done' });
+        }}
+        onCheckNextMeal={(idx) => {
+          setSelected(todayKey);
+          handleUpdateMeal(todayKey, idx, { done: true });
+        }}
+        onNavigate={(t) => switchTab(t)}
+        onToggleLang={() => updatePrefs({ lang: prefs.lang === 'sv' ? 'en' : 'sv' })}
+      />
     </div>
   );
 }

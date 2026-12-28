@@ -1,19 +1,20 @@
 import type { ActivePlan } from '../data/program';
+import type { Dict } from '../i18n';
 import { add } from '../lib/date';
 import type { AppState, DayRecord } from '../types/state';
 
-export function ProgressBar({ a, b }: { a: number; b: number }) {
+export function ProgressBar({ a, b, label }: { a: number; b: number; label?: string }) {
   const pct = b ? Math.round((a / b) * 100) : 0;
   return (
     <div
       className="progress"
       role="progressbar"
-      aria-label="Genomfört"
+      aria-label={label ?? 'Progress'}
       aria-valuenow={pct}
       aria-valuemin={0}
       aria-valuemax={100}
     >
-      <span style={{ width: `${pct}%` }} />
+      <span style={{ width: `${Math.min(100, Math.max(0, pct))}%` }} />
     </div>
   );
 }
@@ -22,18 +23,20 @@ export function RatingSelect({
   label,
   value,
   min = 0,
+  notSetLabel = 'Ej angivet',
   onChange,
 }: {
   label: string;
   value: string | undefined;
   min?: number;
+  notSetLabel?: string;
   onChange: (v: string) => void;
 }) {
   return (
     <label>
       {label}
       <select value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
-        <option value="">Ej angivet</option>
+        <option value="">{notSetLabel}</option>
         {Array.from({ length: 11 - min }, (_, n) => n + min).map((n) => (
           <option key={n} value={String(n)}>
             {n}
@@ -49,13 +52,20 @@ export function PlanAlerts({
   record,
   state,
   selected,
+  dict,
+  onSkipNoPenalty,
 }: {
   plan: ActivePlan;
   record: DayRecord;
   state: AppState;
   selected: string;
+  dict: Dict;
+  onSkipNoPenalty?: () => void;
 }) {
-  const weekMon = add(selected, -((new Date(Date.parse(`${selected}T00:00:00Z`)).getUTCDay() + 6) % 7));
+  const weekMon = add(
+    selected,
+    -((new Date(Date.parse(`${selected}T00:00:00Z`)).getUTCDay() + 6) % 7),
+  );
   const isWorkWeek = !plan.rest && state.workWeeks.includes(weekMon);
   const highPain =
     (record.ankle !== undefined && record.ankle !== '' && Number(record.ankle) >= 4) ||
@@ -69,16 +79,17 @@ export function PlanAlerts({
           <strong>{plan.extra}</strong>
         </div>
       )}
-      {isWorkWeek && (
-        <div className="note">
-          Arbetsvecka: prioritera huvudmomenten och anpassa kompletterande volym efter tiden och
-          återhämtningen. Det nya schemat anger ingen fast förkortad passlängd.
-        </div>
-      )}
+      {isWorkWeek && <div className="note">{dict.today.workWeekNote}</div>}
       {highPain && (
-        <div className="note">
-          Du har loggat smärta på minst 4/10. Avstå från provocerande hopp och tung belastning; sök
-          fysioterapeut vid kvarstående eller återkommande besvär.
+        <div className="note" role="alert">
+          <div>{dict.today.painWarning}</div>
+          {onSkipNoPenalty && record.status !== 'skipped' && (
+            <div className="row">
+              <button type="button" onClick={onSkipNoPenalty}>
+                {dict.today.skipNoPenalty}
+              </button>
+            </div>
+          )}
         </div>
       )}
     </>

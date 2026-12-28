@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react';
 import { aims, blocks, days, schedule, workouts } from '../data/program';
+import type { Dict } from '../i18n';
 import { add, dow, fmtDateTime, today, validDate } from '../lib/date';
+import type { AppPrefs } from '../lib/prefs';
 import {
-  KEY,
   clearSafety,
   copyText,
   downloadText,
@@ -18,6 +19,7 @@ import type {
   CloudRow,
   SyncMeta,
   SyncStatus,
+  TabId,
 } from '../types/state';
 
 interface PendingImport {
@@ -28,6 +30,13 @@ interface PendingImport {
 
 interface MoreViewProps {
   state: AppState;
+  dict: Dict;
+  prefs: AppPrefs;
+  onUpdatePrefs: (patch: Partial<AppPrefs>) => void;
+  canInstall: boolean;
+  isInstalled: boolean;
+  onInstallApp: () => Promise<void>;
+  onNavigate: (tab: TabId) => void;
   syncStatus: SyncStatus;
   syncMeta: SyncMeta;
   syncMessage: string;
@@ -50,6 +59,13 @@ interface MoreViewProps {
 
 export function MoreView({
   state,
+  dict,
+  prefs,
+  onUpdatePrefs,
+  canInstall,
+  isInstalled,
+  onInstallApp,
+  onNavigate,
   syncStatus,
   syncMeta,
   syncMessage,
@@ -152,34 +168,81 @@ export function MoreView({
   };
 
   return (
-    <>
-      <div className="eyebrow">Inställningar &amp; program</div>
-      <h1>Mer.</h1>
+    <div className="section-enter">
+      <div className="eyebrow" style={{ marginTop: 12 }}>
+        {dict.more.eyebrow}
+      </div>
+      <h1 className="headline-enter">{dict.more.title}</h1>
+
+      {/* Stage 3: Language, Reduce Motion, PWA Install, Progress shortcut */}
+      <section className="section card stack">
+        <h2>{dict.more.appearanceTitle}</h2>
+        <div className="row">
+          <strong style={{ fontSize: 14 }}>{dict.more.languageLabel}</strong>
+          <div className="row" style={{ gap: 6 }}>
+            <button
+              type="button"
+              className={prefs.lang === 'sv' ? 'primary' : 'ghost'}
+              onClick={() => onUpdatePrefs({ lang: 'sv' })}
+            >
+              Svenska
+            </button>
+            <button
+              type="button"
+              className={prefs.lang === 'en' ? 'primary' : 'ghost'}
+              onClick={() => onUpdatePrefs({ lang: 'en' })}
+            >
+              English
+            </button>
+          </div>
+        </div>
+
+        <label className="check-row">
+          <input
+            type="checkbox"
+            checked={prefs.reduceMotion}
+            onChange={(e) => onUpdatePrefs({ reduceMotion: e.target.checked })}
+          />
+          <div>
+            <div>{dict.more.reduceMotionLabel}</div>
+            <small>{dict.more.reduceMotionHint}</small>
+          </div>
+        </label>
+
+        <button type="button" onClick={() => onNavigate('progress')}>
+          {dict.more.openProgressBtn} →
+        </button>
+
+        {isInstalled ? (
+          <span className="tag">{dict.more.installedBadge}</span>
+        ) : (
+          canInstall && (
+            <div className="backup-preview">
+              <strong>{dict.more.installTitle}</strong>
+              <small>{dict.more.installBody}</small>
+              <button
+                type="button"
+                className="primary"
+                onClick={() => void onInstallApp()}
+              >
+                {dict.more.installBtn}
+              </button>
+            </div>
+          )
+        )}
+      </section>
 
       {/* Stage 2: Account & Cloud Sync */}
       <section className="section card stack">
-        <h2>Konto &amp; molnsynk</h2>
+        <h2>{dict.more.accountTitle}</h2>
         {!isSupabaseConfigured ? (
-          <>
-            <p>
-              Molnsynk är inte konfigurerat i den här miljön ännu. Appen fungerar fullt lokalt i
-              webbläsaren och all data ligger kvar i <code>{KEY}</code>.
-            </p>
-            <small>
-              För att aktivera inloggning med e-postlänk och privat molnsynk: skapa ett
-              Supabase-projekt, kör <code>supabase/migrations/0001_init.sql</code> och lägg till{' '}
-              <code>VITE_SUPABASE_URL</code> och <code>VITE_SUPABASE_ANON_KEY</code> i Vercel.
-            </small>
-          </>
+          <p>{dict.more.accountNotConfigured}</p>
         ) : !userEmail ? (
           <>
-            <p>
-              Logga in med en engångslänk via e-post (magic link) för att synka din logg privat
-              mellan enheter. Appen fungerar offline och även utan konto.
-            </p>
+            <p>{dict.more.accountSignedOut}</p>
             <form onSubmit={handleMagicLink} className="stack">
               <label>
-                E-postadress
+                {dict.more.emailLabel}
                 <input
                   type="email"
                   autoComplete="email"
@@ -190,11 +253,11 @@ export function MoreView({
               </label>
               <div className="row">
                 <button className="primary" type="submit" disabled={authBusy}>
-                  {authBusy ? 'Skickar…' : 'Skicka magisk länk'}
+                  {authBusy ? dict.more.sending : dict.more.sendLink}
                 </button>
               </div>
             </form>
-            {authMsg && <small style={{ color: 'var(--accent)', fontWeight: 650 }}>{authMsg}</small>}
+            {authMsg && <small style={{ color: 'var(--accent)', fontWeight: 700 }}>{authMsg}</small>}
           </>
         ) : (
           <>
@@ -203,8 +266,8 @@ export function MoreView({
                 <strong>{userEmail}</strong>
                 <div className="muted">
                   {syncMeta.lastSyncedAt
-                    ? `Senast synkad: ${fmtDateTime(syncMeta.lastSyncedAt)}`
-                    : 'Inte synkad ännu'}
+                    ? dict.more.lastSynced(fmtDateTime(syncMeta.lastSyncedAt))
+                    : dict.more.notSyncedYet}
                 </div>
               </div>
               <span
@@ -218,20 +281,20 @@ export function MoreView({
               >
                 <span className="dot" aria-hidden="true" />
                 {syncStatus === 'idle'
-                  ? 'Synkad'
+                  ? dict.sync.synced
                   : syncStatus === 'syncing'
-                    ? 'Synkar…'
+                    ? dict.sync.syncing
                     : syncStatus === 'checking'
-                      ? 'Kontrollerar…'
+                      ? dict.sync.checking
                       : syncStatus === 'pending'
-                        ? 'Väntar på synk'
+                        ? dict.sync.pending
                         : syncStatus === 'offline'
-                          ? 'Offline'
+                          ? dict.sync.offline
                           : syncStatus === 'needs_migration'
-                            ? 'Bekräfta migrering'
+                            ? dict.sync.needsMigration
                             : syncStatus === 'conflict'
-                              ? 'Konflikt'
-                              : 'Synkfel'}
+                              ? dict.sync.conflict
+                              : dict.sync.error}
               </span>
             </div>
 
@@ -239,32 +302,28 @@ export function MoreView({
 
             {syncStatus === 'needs_migration' && (
               <div className="backup-preview">
-                <h3>Migrera lokal data till ditt konto</h3>
-                <small>
-                  Ditt molnkonto är tomt. Vill du ladda upp din nuvarande lokala logg? Originalet
-                  behålls i webbläsaren och en säkerhetskopia skapas innan uppladdning.
-                </small>
+                <h3>{dict.more.migrateTitle}</h3>
+                <small>{dict.more.migrateBody}</small>
                 <div className="backup-stats">
                   <div>
-                    <strong>{localSummary.loggedDays}</strong>Loggade dagar
+                    <strong>{localSummary.loggedDays}</strong>{dict.progress.history}
                   </div>
                   <div>
-                    <strong>{localSummary.completed}</strong>Klara pass
+                    <strong>{localSummary.completed}</strong>{dict.today.statsSessions}
                   </div>
                   <div>
-                    <strong>{localSummary.mealsDone}</strong>Markerade måltider
+                    <strong>{localSummary.mealsDone}</strong>{dict.today.statsMeals}
                   </div>
                   <div>
-                    <strong>{localSummary.weekCount}</strong>Veckologgar ·{' '}
-                    {localSummary.testStages.length} tester
+                    <strong>{localSummary.weekCount}</strong>{dict.progress.weeklyLog}
                   </div>
                 </div>
                 <div className="row">
                   <button className="primary" onClick={() => void onMigrateLocalToCloud()}>
-                    Migrera &amp; aktivera synk
+                    {dict.more.migrateConfirm}
                   </button>
                   <button className="ghost" onClick={handleExport}>
-                    Exportera backup först
+                    {dict.more.exportFirst}
                   </button>
                 </div>
               </div>
@@ -272,32 +331,29 @@ export function MoreView({
 
             {syncStatus === 'conflict' && pendingCloudRow && cloudSummary && (
               <div className="backup-alert">
-                <strong>Välj vilken version som ska gälla</strong>
-                <small>
-                  Både din enhet och molnet har ändringar som skiljer sig åt. Inget skrivs över
-                  automatiskt.
-                </small>
+                <strong>{dict.more.conflictTitle}</strong>
+                <small>{dict.more.conflictBody}</small>
                 <div className="backup-stats">
                   <div>
-                    <strong>Lokal enhet</strong>
-                    {localSummary.loggedDays} dagar · {localSummary.completed} klara pass ·{' '}
-                    {localSummary.mealsDone} måltider
+                    <strong>Local</strong>
+                    {localSummary.loggedDays} d · {localSummary.completed} pass ·{' '}
+                    {localSummary.mealsDone} meals
                   </div>
                   <div>
-                    <strong>Moln ({fmtDateTime(pendingCloudRow.updated_at)})</strong>
-                    {cloudSummary.loggedDays} dagar · {cloudSummary.completed} klara pass ·{' '}
-                    {cloudSummary.mealsDone} måltider
+                    <strong>Cloud ({fmtDateTime(pendingCloudRow.updated_at)})</strong>
+                    {cloudSummary.loggedDays} d · {cloudSummary.completed} pass ·{' '}
+                    {cloudSummary.mealsDone} meals
                   </div>
                 </div>
                 <div className="row">
                   <button className="primary" onClick={() => void onChooseCloudOverLocal()}>
-                    Använd molndata (spara lokal backup)
+                    {dict.more.useCloud}
                   </button>
                   <button onClick={() => void onChooseLocalOverCloud()}>
-                    Ersätt moln med lokal data
+                    {dict.more.useLocal}
                   </button>
                   <button className="ghost" onClick={handleExport}>
-                    Exportera lokal JSON
+                    {dict.more.exportLocalJson}
                   </button>
                 </div>
               </div>
@@ -309,29 +365,23 @@ export function MoreView({
                   onClick={() => void onSyncNow()}
                   disabled={syncStatus === 'syncing' || syncStatus === 'checking'}
                 >
-                  Synka nu
+                  {dict.more.syncNow}
                 </button>
               )}
               <button className="ghost" onClick={() => void onSignOut()}>
-                Logga ut
+                {dict.more.signOut}
               </button>
             </div>
-            <small>
-              Utloggning tar inte bort din lokala data. Endast ditt konto kan läsa/skriva dina
-              rader (Supabase Row-Level Security).
-            </small>
+            <small>{dict.more.signOutHint}</small>
           </>
         )}
       </section>
 
       <section className="section card stack">
-        <h2>Programinställningar</h2>
-        <p>
-          Programveckorna börjar på måndagar. Förinställt datum är måndagen i innevarande vecka.
-          Ändra det om du inte startar den här veckan. Datumloggarna behålls.
-        </p>
+        <h2>{dict.more.programSettings}</h2>
+        <p>{dict.more.programSettingsBody}</p>
         <label>
-          Startdatum (måndag)
+          {dict.more.startDate}
           <input
             type="date"
             value={state.start}
@@ -355,29 +405,26 @@ export function MoreView({
           />
         </label>
         <label>
-          Provträning (valfritt)
+          {dict.more.tryoutDate}
           <input
             type="date"
             value={state.tryout}
             onChange={(e) => onChangeTryout(validDate(e.target.value) ? e.target.value : '')}
           />
         </label>
-        <small>Datumet sparas som referens men ändrar inte automatiskt träningsschemat.</small>
+        <small>{dict.more.tryoutHint}</small>
         <label>
-          Standardkost
+          {dict.more.defaultDiet}
           <select
             value={state.diet}
             onChange={(e) => onChangeDiet(Number(e.target.value) === 1 ? 1 : 0)}
           >
-            <option value={0}>A · Kött / fågel</option>
-            <option value={1}>B · Pescetariskt</option>
+            <option value={0}>{dict.food.meatOption}</option>
+            <option value={1}>{dict.food.fishOption}</option>
           </select>
         </label>
-        <h3>Arbetsveckor</h3>
-        <p>
-          Markera veckor då du vill få en påminnelse om att anpassa träningsvolymen efter tid och
-          återhämtning.
-        </p>
+        <h3>{dict.more.workWeeks}</h3>
+        <p>{dict.more.workWeeksBody}</p>
         <div className="grid">
           {Array.from({ length: 12 }, (_, k) => {
             const d = add(state.start, k * 7);
@@ -388,7 +435,7 @@ export function MoreView({
                   checked={state.workWeeks.includes(d)}
                   onChange={(e) => onToggleWorkWeek(d, e.target.checked)}
                 />
-                Vecka {k + 1} · {d.slice(5)}
+                {dict.progress.week(k + 1)} · {d.slice(5)}
               </label>
             );
           })}
@@ -396,7 +443,7 @@ export function MoreView({
       </section>
 
       <section className="section card stack">
-        <h2>Veckostruktur</h2>
+        <h2>{dict.more.weeklyStructure}</h2>
         {schedule.map((id, k) => (
           <div key={id} className="row">
             <strong>
@@ -405,18 +452,15 @@ export function MoreView({
             <small>{workouts[id].time}</small>
           </div>
         ))}
-        <p>
-          Söndag kan bytas till Korpen 3x3 genom att välja det passet på söndagens datum under
-          fliken Träning.
-        </p>
+        <p>{dict.more.sundayKorpenNote}</p>
       </section>
 
       <section className="section card stack">
-        <h2>12 veckors progression</h2>
+        <h2>{dict.more.progressionTitle}</h2>
         {blocks.map((b, k) => (
           <div key={b}>
             <span className="eyebrow">
-              Block {k + 1} · vecka {k * 4 + 1}–{k * 4 + 4}
+              Block {k + 1} · {k * 4 + 1}–{k * 4 + 4}
             </span>
             <h3>{b}</h3>
             <p>{aims[k]}</p>
@@ -425,37 +469,26 @@ export function MoreView({
       </section>
 
       <section className="section card stack">
-        <h2>Coach-regler &amp; säkerhet</h2>
-        <p>
-          Vecka 1–4 anger smärta på max 3/10 och fokus på kontroll. Följ vilan som står vid
-          respektive övning, bland annat 2 minuter mellan Mid-Thigh Pull-set och 90 sekunder
-          mellan ansatshopp.
-        </p>
-        <p>
-          Avbryt övningar som ger skarp eller tilltagande smärta. Anpassa hoppbelastning och
-          progression efter hur fotled och knä svarar; öka inte enbart för att kalendern byter
-          block.
-        </p>
+        <h2>{dict.more.coachRules}</h2>
+        <p>{dict.more.coachRulesP1}</p>
+        <p>{dict.more.coachRulesP2}</p>
       </section>
 
       {/* Stage 1: Backup & Restore */}
       <section className="section card stack">
-        <h2>Backup &amp; integritet</h2>
-        <p>
-          Dina uppgifter ligger alltid lokalt i webbläsaren (nyckel <code>{KEY}</code>). Exportera
-          regelbundet så att du alltid har en fristående säkerhetskopia.
-        </p>
+        <h2>{dict.more.backupTitle}</h2>
+        <p>{dict.more.backupBody}</p>
         <small>
           {meta.lastExportAt
-            ? `Senast exporterad: ${fmtDateTime(meta.lastExportAt)}`
-            : 'Ingen export registrerad från den här enheten ännu.'}
+            ? dict.more.lastExport(fmtDateTime(meta.lastExportAt))
+            : dict.more.noExportYet}
         </small>
         <div className="row">
           <button className="primary" onClick={handleExport}>
-            Exportera backup (JSON)
+            {dict.more.exportFile}
           </button>
-          <button onClick={() => void handleCopyJson()}>Kopiera JSON</button>
-          <button onClick={() => fileRef.current?.click()}>Importera fil</button>
+          <button onClick={() => void handleCopyJson()}>{dict.more.copyJson}</button>
+          <button onClick={() => fileRef.current?.click()}>{dict.more.importFile}</button>
         </div>
         <input
           ref={fileRef}
@@ -479,15 +512,17 @@ export function MoreView({
           }}
         />
         <details>
-          <summary className="muted">Visa / kopiera JSON manuellt</summary>
+          <summary className="muted" style={{ cursor: 'pointer' }}>
+            {dict.more.manualJson}
+          </summary>
           <div className="stack" style={{ marginTop: 8 }}>
-            <small>Praktiskt på mobilen om nedladdning eller urklipp krånglar.</small>
+            <small>{dict.more.manualJsonHint}</small>
             <textarea
               ref={rawRef}
               className="json-box"
               readOnly
               value={currentJson}
-              aria-label="Exporterad JSON"
+              aria-label={dict.more.manualJson}
             />
             <div className="row">
               <button
@@ -501,28 +536,25 @@ export function MoreView({
                   setMsg('All JSON markerad – välj Kopiera.');
                 }}
               >
-                Markera allt
+                {dict.more.selectAll}
               </button>
             </div>
           </div>
         </details>
 
         <div className="stack" style={{ borderTop: '1px solid var(--line)', paddingTop: 12 }}>
-          <h3>Importera inklistrad JSON</h3>
-          <small>
-            Klistra in en hel backup-JSON nedan. Den kontrolleras och visas som en
-            förhandsgranskning innan något ersätts.
-          </small>
+          <h3>{dict.more.pasteTitle}</h3>
+          <small>{dict.more.pasteHint}</small>
           <textarea
             className="json-box"
             placeholder='{"version": 1, "start": "2026-01-05", ...}'
             value={pasteText}
             onChange={(e) => setPasteText(e.target.value)}
-            aria-label="Klistra in backup-JSON"
+            aria-label={dict.more.pasteTitle}
           />
           <div className="row">
             <button className="primary" onClick={() => stageImport(pasteText, 'paste')}>
-              Granska JSON
+              {dict.more.reviewJson}
             </button>
             {pasteText && (
               <button
@@ -533,7 +565,7 @@ export function MoreView({
                   setMsg('');
                 }}
               >
-                Rensa textfält
+                {dict.more.clearText}
               </button>
             )}
           </div>
@@ -546,38 +578,27 @@ export function MoreView({
         )}
 
         {pendingImport && (
-          <div className="backup-preview" role="region" aria-label="Förhandsgranskning av backup">
-            <h3>Granska backup före import</h3>
+          <div className="backup-preview" role="region" aria-label={dict.more.previewTitle}>
+            <h3>{dict.more.previewTitle}</h3>
             <small>
-              Källa: {pendingImport.source === 'paste' ? 'Inklistrad JSON' : 'Vald fil'} ·
-              Startdatum: <strong>{pendingImport.data.start}</strong> · Kost:{' '}
-              {pendingImport.data.diet === 1 ? 'B · Pescetariskt' : 'A · Kött / fågel'}
-              {pendingImport.data.tryout ? ` · Provträning: ${pendingImport.data.tryout}` : ''}
+              {pendingImport.data.start} ·{' '}
+              {pendingImport.data.diet === 1 ? dict.food.fishOption : dict.food.meatOption}
             </small>
             <div className="backup-stats">
               <div>
-                <strong>{pendingImport.summary.loggedDays}</strong>Loggade dagar (
-                {pendingImport.summary.dayCount} poster)
+                <strong>{pendingImport.summary.loggedDays}</strong>{dict.progress.history} (
+                {pendingImport.summary.dayCount})
               </div>
               <div>
-                <strong>{pendingImport.summary.completed}</strong>Klara pass
+                <strong>{pendingImport.summary.completed}</strong>{dict.today.statsSessions}
               </div>
               <div>
-                <strong>{pendingImport.summary.mealsDone}</strong>Markerade måltider
+                <strong>{pendingImport.summary.mealsDone}</strong>{dict.today.statsMeals}
               </div>
               <div>
-                <strong>{pendingImport.summary.weekCount}</strong>Veckologgar ·{' '}
-                {pendingImport.summary.testStages.length} testtillfällen
+                <strong>{pendingImport.summary.weekCount}</strong>{dict.progress.weeklyLog}
               </div>
             </div>
-            <small>
-              {pendingImport.summary.firstDate
-                ? `Datumintervall i backup: ${pendingImport.summary.firstDate} – ${pendingImport.summary.lastDate}`
-                : 'Inga dagposter i denna backup.'}
-            </small>
-            <small>
-              Din nuvarande logg sparas automatiskt som en säkerhetskopia innan ersättning.
-            </small>
             <div className="row">
               <button
                 className="primary"
@@ -587,25 +608,22 @@ export function MoreView({
                     setPendingImport(null);
                     setPasteText('');
                     bumpSafety((n) => n + 1);
-                    setMsg('Backup importerad. Din tidigare logg sparades som säkerhetskopia nedan.');
+                    setMsg('Backup importerad. Din tidigare logg sparades som säkerhetskopia.');
                   } else {
-                    setMsg(
-                      'Kunde inte spara importerad backup (lagring full eller blockerad). Tidigare data är kvar.',
-                      true,
-                    );
+                    setMsg('Kunde inte spara importerad backup.', true);
                   }
                 }}
               >
-                Bekräfta &amp; ersätt logg
+                {dict.more.confirmImport}
               </button>
               <button
                 className="ghost"
                 onClick={() => {
                   setPendingImport(null);
-                  setMsg('Import avbruten. Inga data ändrades.');
+                  setMsg('Import avbruten.');
                 }}
               >
-                Avbryt
+                {dict.more.cancel}
               </button>
             </div>
           </div>
@@ -613,52 +631,42 @@ export function MoreView({
 
         {safety && (
           <div className="backup-safety">
-            <strong>Säkerhetskopia sparad i webbläsaren</strong>
+            <strong>{dict.more.safetyTitle}</strong>
             <small>
-              {safety.meta.reason || 'Tidigare data'} · {fmtDateTime(safety.meta.savedAt)}
+              {safety.meta.reason || 'Backup'} · {fmtDateTime(safety.meta.savedAt)}
               {safety.summary
-                ? ` · ${safety.summary.loggedDays} loggade dagar, ${safety.summary.completed} klara pass`
-                : safety.valid
-                  ? ''
-                  : ' · (Rådata)'}
+                ? ` · ${safety.summary.loggedDays} d, ${safety.summary.completed} pass`
+                : ''}
             </small>
             <div className="row">
               {safety.valid && (
                 <button
                   onClick={() => {
-                    if (
-                      !confirm(
-                        'Återställa säkerhetskopian? Nuvarande data läggs istället i säkerhetskopian så att du kan ångra.',
-                      )
-                    ) {
-                      return;
-                    }
+                    if (!confirm('Återställa säkerhetskopian?')) return;
                     const ok = onRestoreSafety(safety.raw);
                     bumpSafety((n) => n + 1);
                     setMsg(ok ? 'Säkerhetskopia återställd.' : 'Kunde inte återställa.', !ok);
                   }}
                 >
-                  Återställ säkerhetskopia
+                  {dict.more.restoreSafety}
                 </button>
               )}
               <button
                 className="ghost"
                 onClick={() => downloadText(safety.raw, `comeback-safety-backup-${today()}.json`)}
               >
-                Exportera säkerhetskopia
+                {dict.more.exportSafety}
               </button>
               <button
                 className="danger"
                 onClick={() => {
-                  if (!confirm('Ta bort säkerhetskopian permanent? Din aktiva logg påverkas inte.')) {
-                    return;
-                  }
+                  if (!confirm('Ta bort säkerhetskopian permanent?')) return;
                   clearSafety();
                   bumpSafety((n) => n + 1);
                   setMsg('Säkerhetskopia borttagen.');
                 }}
               >
-                Ta bort säkerhetskopia
+                {dict.more.deleteSafety}
               </button>
             </div>
           </div>
@@ -669,28 +677,20 @@ export function MoreView({
             <button
               className="danger"
               onClick={() => {
-                if (
-                  !confirm(
-                    'Radera alla loggar och inställningar på denna enhet? En säkerhetskopia sparas automatiskt här nedan innan rensning.',
-                  )
-                ) {
-                  return;
-                }
+                if (!confirm('Radera alla loggar? En säkerhetskopia sparas först.')) return;
                 onResetAll();
                 setPendingImport(null);
                 setPasteText('');
                 bumpSafety((n) => n + 1);
-                setMsg(
-                  'Alla aktiva loggar rensade. Tidigare data ligger i säkerhetskopian nedan.',
-                );
+                setMsg('Alla aktiva loggar rensade. Tidigare data ligger i säkerhetskopian.');
               }}
             >
-              Rensa alla data
+              {dict.more.resetAll}
             </button>
           </div>
-          <small>Nuvarande data sparas först i säkerhetskopian innan rensning.</small>
+          <small>{dict.more.resetHint}</small>
         </div>
       </section>
-    </>
+    </div>
   );
 }

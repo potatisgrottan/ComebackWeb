@@ -1,0 +1,265 @@
+/* ==========================================================================
+   COMEBACK — Shared Design System: 11 Section Themes (AA >= 4.5:1 contrast)
+   ========================================================================== */
+
+:root {
+  --font-body: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-headline: 'Barlow Condensed', Impact, 'Arial Narrow', sans-serif;
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --shadow-card: 0 4px 18px rgba(10, 26, 18, 0.08);
+  --shadow-float: 0 10px 30px rgba(0, 0, 0, 0.2);
+
+  /* Default (Idag — Game day) */
+  --theme-sweep: #063b28;
+  --bg: #edf2ed;
+  --bg-accent: #dbe8dc;
+  --surface: #ffffff;
+  --surface-2: #e3ece4;
+  --surface-hero: #063b28;
+  --hero-ink: #ffffff;
+  --hero-muted: #cce3d2;
+  --line: #c4d3c6;
+  --ink: #0f291e;
+  --muted: #465d50;
+  --accent: #075b38;
+  --accent-bright: #d2f66e;
+  --accent-ink: #0e1d08;
+  --primary-bg: #063b28;
+  --primary-ink: #ffffff;
+  --primary-border: #063b28;
+  --warn-bg: #fff1dc;
+  --warn-border: #a75c18;
+  --warn-ink: #5b310a;
+  --danger-ink: #9c2b1a;
+  --nav-bg: rgba(251, 253, 250, 0.96);
+  --nav-active-bg: #063b28;
+  --nav-active-ink: #d2f66e;
+}
+
+/* Idag — Game day: Forest green #063b28, lime, Barlow Condensed Italic */
+[data-theme='today'] {
+  color-scheme: light;
+  --font-headline: 'Barlow Condensed', Impact, 'Arial Narrow', sans-serif;
+  --headline-style: italic;
+  --headline-transform: uppercase;
+  --theme-sweep: #063b28;
+  --bg: #edf2ed;
+  --bg-accent: #d4e6d6;
+  --surface: #ffffff;
+  --surface-2: #e1ebe2;
+  --surface-hero: #063b28;
+  --hero-ink: #ffffff;
+  --hero-muted: #cce3d2;
+  --line: #c2d1c4;
+  --ink: #0f291e;
+  --muted: #435c4e;
+  --accent: #065735;
+  --accent-bright: #d2f66e;
+  --accent-ink: #112209;
+  --primary-bg: #063b28;
+  --primary-ink: #d2f66e;
+  --primary-border: #063b28;
+  --nav-bg: rgba(248, 251, 248, 0.96);
+  --nav-active-bg: #063b28;
+  --nav-active-ink: #d2f66e;
+}
+
+/* Träning — The court: Forest green, cream, lime, Barlow Condensed Italic */
+[data-theme='training'] {
+  color-scheme: light;
+  --font-headline: 'Barlow Condensed', Impact, 'Arial Narrow', sans-serif;
+  --headline-style: italic;
+  --headline-transform: uppercase;
+  --theme-sweep: #094a32;
+  --bg: #f6f4ec;
+  --bg-accent: #e4eadc;
+  --surface: #fffdf7;
+  --surface-2: #e9eee4;
+  --surface-hero: #063b28;
+  --hero-ink: #ffffff;
+  --hero-muted: #cde3d3;
+  --line: #c9d1c2;
+  --ink: #112a20;
+  --muted: #465b4f;
+  --accent: #065735;
+  --accent-bright: #d2f66e;
+  --accent-ink: #112209;
+  --primary-bg: #063b28;
+  --primary-ink: #ffffff;
+  --primary-border: #063b28;
+  --nav-bg: rgba(255, 253, 247, 0.97);
+  --nav-active-bg: #063b28;
+  --nav-active-ink: #d2f66e;
+}
+
+/* Mat — Fuel kitchen: Cream, orange, Fraunces */
+[data-theme='food'] {
+  color-scheme: light;
+  --font-headline: 'Fraunces', Georgia, serif;
+  --headline-style: normal;
+  --headline-transform: none;
+  --theme-sweep: #c24c14;
+  --bg: #faf3e8;
+  --bg-accent: #f3e2cc;
+  --surface: #fffcf7;
+  --surface-2: #f4e8d7;
+  --surface-hero: #3c2112;
+  --hero-ink: #fffaf2;
+  --hero-muted: #f2d7bc;
+  --line: #dcc6ab;
+  --ink: #2c1a0e;
+  --muted: #664a35;
+  --accent: #b3420e;
+  --accent-bright: #ffbc7d;
+  --accent-ink: #2a1407;
+  --primary-bg: #b3420e;
+  --primary-ink: #ffffff;
+  --primary-border: #b3420e;
+  --nav-bg: rgba(255, 251, 245, 0.97);
+  --nav-active-bg: #b3420e;
+  --nav-active-ink: #ffffff;
+}
+
+/* Utveckling — RPG character sheet: Dark green, gold, Cinzel */
+[data-theme='progress'] {
+  color-scheme: dark;
+  --font-headline: 'Cinzel', Georgia, serif;
+  --headline-style: normal;
+  --headline-transform: uppercase;
+  --theme-sweep: #0a281d;
+  --bg: #081e15;
+  --bg-accent: #103326;
+  --surface: #0f2b20;
+  --surface-2: #163a2c;
+  --surface-hero: #0a2118;
+  --hero-ink: #f7f1dd;
+  --hero-muted: #c8cfb8;
+  --line: #2a5342;
+  --ink: #f5f0de;
+  --muted: #b7c6b9;
+  --accent: #e5bd5e;
+  --accent-bright: #f2d079;
+  --accent-ink: #1b1404;
+  --primary-bg: #e5bd5e;
+  --primary-ink: #1b1404;
+  --primary-border: #e5bd5e;
+  --warn-bg: #362712;
+  --warn-border: #d99b38;
+  --warn-ink: #ffe5b8;
+  --danger-ink: #ff9c8a;
+  --nav-bg: rgba(9, 31, 22, 0.96);
+  --nav-active-bg: #e5bd5e;
+  --nav-active-ink: #1b1404;
+}
+
+/* Future modules defined upfront in the shared design system */
+[data-theme='career'] {
+  color-scheme: dark;
+  --font-headline: 'Space Grotesk', system-ui, sans-serif;
+  --theme-sweep: #0f2747;
+  --bg: #0b1c33;
+  --surface: #122947;
+  --surface-2: #1a375c;
+  --line: #2d517d;
+  --ink: #eef5ff;
+  --muted: #b3c8e3;
+  --accent: #8ad2ff;
+  --accent-bright: #f0c966;
+  --primary-bg: #f0c966;
+  --primary-ink: #142133;
+}
+
+[data-theme='planner'] {
+  color-scheme: light;
+  --font-headline: 'Archivo', system-ui, sans-serif;
+  --theme-sweep: #174c8f;
+  --bg: #f2f6fb;
+  --surface: #ffffff;
+  --surface-2: #e3ecf7;
+  --line: #c4d5eb;
+  --ink: #102540;
+  --muted: #455c78;
+  --accent: #144d94;
+}
+
+[data-theme='recovery'] {
+  color-scheme: dark;
+  --font-headline: 'Nunito', system-ui, sans-serif;
+  --theme-sweep: #0c353a;
+  --bg: #0a2629;
+  --surface: #11353a;
+  --surface-2: #18444a;
+  --line: #2c5e66;
+  --ink: #eaf7f7;
+  --muted: #add0d3;
+  --accent: #6ce0d2;
+}
+
+[data-theme='habits'] {
+  color-scheme: light;
+  --font-headline: 'Barlow Condensed', system-ui, sans-serif;
+  --theme-sweep: #0d4b2d;
+  --bg: #eef4ec;
+  --surface: #ffffff;
+  --surface-2: #e1ecde;
+  --line: #bfd1bc;
+  --ink: #102a1d;
+  --muted: #435e4d;
+  --accent: #0b5d35;
+}
+
+[data-theme='gamelog'] {
+  color-scheme: dark;
+  --font-headline: 'Barlow Condensed', system-ui, sans-serif;
+  --theme-sweep: #0b0e0c;
+  --bg: #090b0a;
+  --surface: #131715;
+  --surface-2: #1c2420;
+  --line: #2d3c34;
+  --ink: #f3faf5;
+  --muted: #a6b9ad;
+  --accent: #5bf08e;
+}
+
+[data-theme='arcade'] {
+  color-scheme: dark;
+  --font-headline: 'Chakra Petch', system-ui, sans-serif;
+  --theme-sweep: #23113e;
+  --bg: #170b2b;
+  --surface: #22123d;
+  --surface-2: #2e1952;
+  --line: #492d78;
+  --ink: #f7f0ff;
+  --muted: #c9b5e6;
+  --accent: #5ff2ff;
+}
+
+/* Mer — Equipment room: Neutral, Barlow */
+[data-theme='more'] {
+  color-scheme: light;
+  --font-headline: 'Barlow', system-ui, sans-serif;
+  --headline-style: normal;
+  --headline-transform: none;
+  --theme-sweep: #2d3531;
+  --bg: #eef0ef;
+  --bg-accent: #e2e6e4;
+  --surface: #ffffff;
+  --surface-2: #e6e9e7;
+  --surface-hero: #262e2a;
+  --hero-ink: #ffffff;
+  --hero-muted: #d1d8d4;
+  --line: #c9d0cc;
+  --ink: #1b221e;
+  --muted: #4f5a54;
+  --accent: #224435;
+  --accent-bright: #9fd8b4;
+  --accent-ink: #101e16;
+  --primary-bg: #1f2a24;
+  --primary-ink: #ffffff;
+  --primary-border: #1f2a24;
+  --nav-bg: rgba(252, 253, 252, 0.97);
+  --nav-active-bg: #1f2a24;
+  --nav-active-ink: #ffffff;
+}

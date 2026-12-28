@@ -1,7 +1,17 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
-import './styles/legacy.css';
+import './styles/themes.css';
+import './styles/design-system.css';
+import './styles/motion.css';
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {
+      // Service worker registration failed silently (e.g. restricted webview)
+    });
+  });
+}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
